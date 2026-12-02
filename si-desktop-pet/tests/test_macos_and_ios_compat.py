@@ -130,8 +130,17 @@ class MacOSNativeIntegrationTests(unittest.TestCase):
 
 
 class IOSAndWebPWAAssetTests(unittest.TestCase):
+    def test_macos_build_files_exist_with_lf_endings(self):
+        self.assertTrue((ROOT / 'SiDesktopPet-macOS.spec').is_file())
+        self.assertTrue((ROOT / 'start_macos.command').is_file())
+        self.assertTrue((ROOT / 'tools' / 'build_macos.sh').is_file())
+        self.assertNotIn('\r\n', (ROOT / 'tools' / 'build_macos.sh').read_text(encoding='utf-8'))
+        self.assertNotIn('\r\n', (ROOT / 'start_macos.command').read_text(encoding='utf-8'))
+
     def test_web_pwa_manifest_sw_and_ios_meta_exist(self):
         web = REPO_ROOT / 'si-web'
+        if not web.is_dir():
+            self.skipTest('si-web directory not present in standalone desktop source bundle')
         manifest = json.loads((web / 'manifest.webmanifest').read_text(encoding='utf-8'))
         self.assertEqual(manifest['display'], 'standalone')
         self.assertTrue((web / 'sw.js').is_file())
@@ -142,9 +151,16 @@ class IOSAndWebPWAAssetTests(unittest.TestCase):
         self.assertIn('apple-mobile-web-app-capable', html)
         self.assertIn('manifest.webmanifest', html)
         self.assertIn('SiDesktopPet-2.1.2-macOS-Source.zip', html)
+        self.assertIn('SiCompanion-Android-0.1.3-preview.apk', html)
 
-    def test_ios_swiftui_project_and_macos_build_files_exist(self):
+        js = (web / 'app.js').read_text(encoding='utf-8')
+        self.assertIn('chatInFlight', js)
+        self.assertIn('syncChatControls', js)
+
+    def test_ios_swiftui_project_files_exist(self):
         ios = ROOT / 'mobile' / 'ios'
+        if not ios.is_dir():
+            self.skipTest('mobile/ios directory not present in standalone desktop source bundle')
         for rel in (
             'Package.swift',
             'project.yml',
@@ -156,10 +172,6 @@ class IOSAndWebPWAAssetTests(unittest.TestCase):
             'SiCompanionApp/Resources/happy.png',
         ):
             self.assertTrue((ios / rel).is_file(), rel)
-        self.assertTrue((ROOT / 'SiDesktopPet-macOS.spec').is_file())
-        self.assertTrue((ROOT / 'start_macos.command').is_file())
-        self.assertTrue((ROOT / 'tools' / 'build_macos.sh').is_file())
-        self.assertNotIn('\r\n', (ROOT / 'tools' / 'build_macos.sh').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

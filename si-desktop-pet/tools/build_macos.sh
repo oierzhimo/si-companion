@@ -29,6 +29,10 @@ if [[ -f "$ICON_PNG" ]] && command -v sips >/dev/null 2>&1 && command -v iconuti
 fi
 
 # 2. Run full Python unit test suite in offscreen mode
+if [[ ! -d "$ROOT/tests" ]]; then
+  echo "Missing tests directory: $ROOT/tests" >&2
+  exit 1
+fi
 QT_QPA_PLATFORM=offscreen PYTHONPATH="$ROOT/src" "$PYTHON" -m unittest discover -s "$ROOT/tests" -p "test_*.py" -v
 
 # 3. Build macOS .app via PyInstaller

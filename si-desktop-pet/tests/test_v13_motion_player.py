@@ -23,13 +23,21 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 
-from tools.show_v13_motion_preview import (
-    CANVAS_HEIGHT,
-    CANVAS_WIDTH,
-    V13MotionPlayer,
-    decode_apng,
-    main,
-)
+try:
+    from tools.show_v13_motion_preview import (
+        CANVAS_HEIGHT,
+        CANVAS_WIDTH,
+        V13MotionPlayer,
+        decode_apng,
+        main,
+    )
+    _HAS_V13_PLAYER = True
+except ImportError:
+    CANVAS_WIDTH, CANVAS_HEIGHT = 384, 416
+    V13MotionPlayer = None
+    decode_apng = None
+    main = None
+    _HAS_V13_PLAYER = False
 
 SOURCE = ROOT / "qa" / "v13-motion-preview-v18.png"
 PORTRAIT = ROOT / "art-source" / "v1.3" / "si-standing-candidate-v18.png"
@@ -82,6 +90,8 @@ def _read_png_frame(path: Path, index: int = 0) -> Image.Image:
 class V13MotionPlayerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        if not _HAS_V13_PLAYER or not SOURCE.is_file() or not PORTRAIT.is_file():
+            raise unittest.SkipTest("v13 motion preview draft assets not present in standalone package")
         cls.source_hash_before = _sha256(SOURCE)
         cls.portrait_hash_before = _sha256(PORTRAIT)
         cls.clip = decode_apng(SOURCE)

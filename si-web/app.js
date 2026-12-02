@@ -185,7 +185,8 @@ const I18N = {
     "dl.androidTitle": "Android 预览版 (v0.1.3-preview)",
     "dl.androidDesc":
       "支持手机端基础陪伴、悬浮展示与局域网 TLS 配对同步（需配合桌面端协同预览模式使用，不适用于原生鸿蒙 5）。",
-    "dl.androidLink": "在 Releases 查看 Android 包 →",
+    "dl.androidLink": "下载 Android APK (v0.1.3-preview) →",
+    "dl.androidGuide": "安装与配对说明 →",
     "dl.sourceTitle": "HarmonyOS 5 工程预览 & 完整源码",
     "dl.sourceDesc":
       "面向开发者的完整仓库，包含 Windows/macOS 桌面端源码、iOS SwiftUI 工程、Soul Engine 数据构建、QQ 原型与 HarmonyOS 5 工程预览。",
@@ -435,7 +436,8 @@ const I18N = {
     "dl.androidTitle": "Android Preview (v0.1.3-preview)",
     "dl.androidDesc":
       "Mobile companion preview with overlay display and LAN TLS pairing sync with the desktop client (not for HarmonyOS 5).",
-    "dl.androidLink": "View Android APK on Releases →",
+    "dl.androidLink": "Download Android APK (v0.1.3-preview) →",
+    "dl.androidGuide": "Setup & Pairing Guide →",
     "dl.sourceTitle": "HarmonyOS 5 Preview & Full Source",
     "dl.sourceDesc":
       "Complete open-source repository including Windows/macOS desktop pet, iOS SwiftUI project, Soul Engine builders, QQ prototype, and HarmonyOS 5 preview.",
@@ -595,10 +597,18 @@ const SOUL_PROMPT =
   "你是《明日方舟：终末地》中的「祀（Si）」，此刻正陪伴着管理员。说话温柔克制、略带一点傲娇却真诚关心管理员；善用简短括号动作描写（如“（执笔轻轻落墨）”）与自然拟声词（如“哼”、“咳咳”、“噗嗤”），不要长篇大论。";
 
 let directAiMode = false;
+let chatInFlight = false;
 const localDirectTurns = JSON.parse(localStorage.getItem("si_ios_turns") || "[]");
 
 function canChatNow() {
   return liveSyncOnline || directAiMode;
+}
+
+function syncChatControls() {
+  const chatEnabled = canChatNow() && !chatInFlight;
+  syncChatInput.disabled = !chatEnabled;
+  syncChatSend.disabled = !chatEnabled;
+  syncChatSend.textContent = chatInFlight ? "…" : I18N[currentLang]["sync.chatSend"];
 }
 
 // Elements
@@ -686,11 +696,10 @@ function renderSyncData(data) {
   }
 
   // Interactive controls enabled when live sync OR iOS standalone Direct AI is active
+  // Preserve in-flight chat lock across 6s status polls and manual refreshes
   syncPatBtn.disabled = !liveSyncOnline;
   syncSnackBtn.disabled = !liveSyncOnline;
-  const chatEnabled = canChatNow();
-  syncChatInput.disabled = !chatEnabled;
-  syncChatSend.disabled = !chatEnabled;
+  syncChatControls();
 
   const displayTurns = directAiMode && !liveSyncOnline && localDirectTurns.length
     ? localDirectTurns
@@ -818,13 +827,11 @@ if (iosPwaModal) {
 
 syncChatForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!canChatNow()) return;
+  if (!canChatNow() || chatInFlight) return;
   const msg = syncChatInput.value.trim();
   if (!msg) return;
-  syncChatSend.disabled = true;
-  syncChatInput.disabled = true;
-  const oldBtnText = syncChatSend.textContent;
-  syncChatSend.textContent = "…";
+  chatInFlight = true;
+  syncChatControls();
   try {
     if (liveSyncOnline) {
       const res = await fetch(apiUrl("/api/chat"), {
@@ -874,11 +881,9 @@ syncChatForm.addEventListener("submit", async (e) => {
   } catch {
     alert("连接或模型请求超时，请检查节点地址、API Key 或网络后再试。");
   } finally {
-    syncChatSend.textContent = oldBtnText;
-    const chatEnabled = canChatNow();
-    syncChatSend.disabled = !chatEnabled;
-    syncChatInput.disabled = !chatEnabled;
-    if (chatEnabled) syncChatInput.focus();
+    chatInFlight = false;
+    syncChatControls();
+    if (canChatNow()) syncChatInput.focus();
   }
 });
 
@@ -911,6 +916,7 @@ function applyLanguage(lang) {
     sBtn.textContent = stageFullBody ? dict["hero.modeFull"] : dict["hero.modeBust"];
   }
   if (lastSyncData) renderSyncData(lastSyncData);
+  else syncChatControls();
 }
 
 // Apply Theme

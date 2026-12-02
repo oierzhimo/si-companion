@@ -14,7 +14,7 @@
 | **Windows 10/11 (x64)** | 绿色便携压缩包 (`SiDesktopPet-2.1.2-Windows-x64.zip`) | 解压即用；3D 防穿模与对立平衡微动态；窗口顶边落脚；Core Audio 耳机检测 + Apex/彩六等游戏自动静音 TTS & 拟声/动作音效；`data/` 便携存档 |
 | **Mac mini / macOS 13+** | [`SiDesktopPet-2.1.2-macOS-Source.zip`](https://github.com/oierzhimo/si-companion/releases/download/v2.1.2/SiDesktopPet-2.1.2-macOS-Source.zip)（双击 [`start_macos.command`](si-desktop-pet/start_macos.command) 或用 `tools/build_macos.sh` 生成 `.app`/`.dmg`） | Cocoa 置顶、PingFang SC 字体、`AppleInterfaceStyle` 深浅色自适应、`system_profiler` 耳机检测、`afplay` 语音播放、`LaunchAgents` 登录自启；存档于 `~/Library/Application Support/SiDesktopPet/data` |
 | **iOS (iPhone / iPad)** | ① Safari 添加到主屏幕独立 PWA（[`si-web/`](si-web/)）<br>② SwiftUI 原生工程（[`mobile/ios/`](si-desktop-pet/mobile/ios/)） | 刘海屏/灵动岛全屏适配、手指拖动 16 向视线跟随、绑定 Mac mini / Windows 实时节点双向聊天，或开启内存级 Key 直连 DeepSeek / Ollama API |
-| **Android 预览版** | `0.1.3-preview` 原生 Java APK | 应用内陪伴、系统悬浮窗、系统分享接收邀请与局域网 TLS 配对同步 |
+| **Android 预览版** | [`SiCompanion-Android-0.1.3-preview.apk`](https://github.com/oierzhimo/si-companion/releases/download/v2.1.2/SiCompanion-Android-0.1.3-preview.apk)（17.7 MB，[使用说明](si-desktop-pet/mobile/android/README.md)） | 应用内陪伴、系统悬浮窗、系统分享接收邀请与局域网 TLS 配对同步 |
 | **HarmonyOS 5 工程预览** | `0.1.0` ArkTS/ArkUI 工程 ([`mobile/harmony/`](si-desktop-pet/mobile/harmony/)) | 原生页面、设备账本与 TypeScript `sync-v1` 协议实现 |
 | **QQ 多模态原型** | [`si-qq-bot/`](si-qq-bot/) | OneBot 适配、多模态图文/媒体收发参考实现 |
 

@@ -41,6 +41,8 @@ def _sha256(path: Path) -> str:
 class V13MotionPreviewTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        if not SCRIPT.is_file() or not SOURCE.is_file():
+            raise unittest.SkipTest("v13 motion preview renderer or draft source not present in standalone package")
         cls.source_hash_before = _sha256(SOURCE)
         cls._temporary = tempfile.TemporaryDirectory(prefix="v13-motion-preview-")
         cls.addClassCleanup(cls._temporary.cleanup)
