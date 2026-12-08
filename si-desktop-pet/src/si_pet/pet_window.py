@@ -2,9 +2,10 @@ import math
 import time
 from collections import deque
 from PySide6.QtCore import Qt,QPoint,QTimer,QRectF,QRect
-from PySide6.QtGui import QPainter,QColor,QPen,QCursor,QRegion,QPolygonF
+from PySide6.QtGui import QPainter,QColor,QPen,QCursor,QRegion,QPolygonF,QActionGroup
 from PySide6.QtWidgets import QWidget,QLabel,QMenu,QApplication
 from .companion import CONTACT_OPTIONS
+from .controller import MOVE_FREQUENCY_OPTIONS
 from .theme import menu_stylesheet
 from . import native
 
@@ -276,6 +277,16 @@ class PetWindow(QWidget):
         menu.addAction('靠边坐好',self.ctrl.dock)
         menu.addSeparator()
         modes=menu.addMenu('显示与模式设置')
+        freq_menu=modes.addMenu('移动频率（防遮挡）')
+        freq_group=QActionGroup(freq_menu);freq_group.setExclusive(True)
+        freq_actions=[]
+        cur_freq=self.ctrl.effective_move_frequency() if hasattr(self.ctrl,'effective_move_frequency') else ('off' if not self.ctrl.store.get('wander',True) else self.ctrl.store.get('move_frequency','normal'))
+        for fkey,flabel in MOVE_FREQUENCY_OPTIONS:
+            faction=freq_menu.addAction(flabel);faction.setCheckable(True);faction.setChecked(cur_freq==fkey)
+            faction.setData(fkey);freq_group.addAction(faction)
+            faction.triggered.connect(lambda checked=False,f=fkey:self.option('move_frequency',f))
+            freq_actions.append(faction)
+        modes.addSeparator()
         for text,key in [('自动散步','wander'),('安静陪伴','quiet_mode'),('站在窗口边缘','window_edges'),('手动模式（方向键）','manual'),('鼠标穿透（托盘恢复）','clickthrough')]:
             action=modes.addAction(text);action.setCheckable(True);action.setChecked(self.ctrl.store[key])
             action.setData(key)
@@ -285,6 +296,9 @@ class PetWindow(QWidget):
         menu.addAction('退出桌宠',request_exit)
         def sync_checks():
             focus_action.setText('结束专注' if self.ctrl.focus_end else '陪我专注')
+            active_freq=self.ctrl.effective_move_frequency() if hasattr(self.ctrl,'effective_move_frequency') else ('off' if not self.ctrl.store.get('wander',True) else self.ctrl.store.get('move_frequency','normal'))
+            for faction in freq_actions:
+                faction.blockSignals(True);faction.setChecked(faction.data()==active_freq);faction.blockSignals(False)
             for action in modes.actions():
                 if action.data() in {'wander','quiet_mode','window_edges','manual','clickthrough'}:
                     action.blockSignals(True);action.setChecked(self.ctrl.store[action.data()]);action.blockSignals(False)
@@ -293,6 +307,8 @@ class PetWindow(QWidget):
 
     def option(self,key,value):
         if key=='quiet_mode':self.ctrl.set_quiet_mode(value);return
+        if key=='move_frequency':self.ctrl.set_move_frequency(value);return
+        if key=='wander':self.ctrl.set_wander(value);return
         self.ctrl.store[key]=value
         if key=='window_edges':self.ctrl.refresh_platforms()
         self.ctrl.store.save();self.ctrl.changed.emit()

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QWidget,QFrame,QLabel,QPushButton,QVBoxLayout,QHB
     QProgressBar,QFileDialog,QMessageBox,QButtonGroup,QLineEdit,QMenu,QApplication)
 from .storage import app_root,data_root
 from .companion import CONTACT_OPTIONS
+from .controller import MOVE_FREQUENCY_OPTIONS
 from .genai_status_widget import GenAIStatusWidget
 from .theme import bind_theme,panel_stylesheet,menu_stylesheet,theme_colors
 from . import native,__version__
@@ -29,6 +30,14 @@ def button(text,fn,primary=False,name=None):
 
 def card():
     w=QFrame();w.setObjectName('card');return w
+
+def _current_move_frequency(ctrl):
+    if hasattr(ctrl,'effective_move_frequency'):
+        return ctrl.effective_move_frequency()
+    if not ctrl.store.get('wander',True):
+        return 'off'
+    return ctrl.store.get('move_frequency','normal')
+
 
 class Preview(QWidget):
     def __init__(self,ctrl):
@@ -237,8 +246,17 @@ class Panel(QWidget):
         l.addWidget(phys)
 
         # 3. 桌面行为与交互模式（分组陈列）
-        behav=card();bl=QVBoxLayout(behav);bl.setContentsMargins(18,14,18,14);bl.setSpacing(4)
+        behav=card();bl=QVBoxLayout(behav);bl.setContentsMargins(18,14,18,14);bl.setSpacing(6)
         bl.addWidget(label('自主行为与互动','subhead'))
+        freq_row=QHBoxLayout();freq_row.addWidget(label('移动频率（防遮挡）'))
+        self.move_freq_combo=QComboBox()
+        for fkey,flabel in MOVE_FREQUENCY_OPTIONS:
+            self.move_freq_combo.addItem(flabel,fkey)
+        cur_idx=self.move_freq_combo.findData(_current_move_frequency(self.ctrl))
+        if cur_idx>=0:self.move_freq_combo.setCurrentIndex(cur_idx)
+        self.move_freq_combo.currentIndexChanged.connect(lambda idx:self.setting('move_frequency',self.move_freq_combo.itemData(idx)))
+        freq_row.addWidget(self.move_freq_combo);freq_row.addStretch();bl.addLayout(freq_row)
+        bl.addWidget(label('工作或阅读时建议设为“低频”或“静止”，减少在屏幕上移动造成的遮挡。','muted',True))
         for title,key in [
             ('自动散步与随机小动作','wander'),
             ('眼神跟随鼠标','cursor_follow'),
@@ -326,6 +344,8 @@ class Panel(QWidget):
 
     def setting(self,key,value):
         if key=='quiet_mode':self.ctrl.set_quiet_mode(value);return
+        if key=='move_frequency' and hasattr(self.ctrl,'set_move_frequency'):self.ctrl.set_move_frequency(value);return
+        if key=='wander' and hasattr(self.ctrl,'set_wander'):self.ctrl.set_wander(value);return
         if key=='auto_start':
             try:native.set_startup(value)
             except OSError as exc:QMessageBox.warning(self,'未能修改启动设置',str(exc));return
@@ -350,6 +370,10 @@ class Panel(QWidget):
         else:self.focus_button.setText(f'陪我专注 · {int(self.ctrl.store["focus_minutes"])} 分钟');self.focus_text.setText('专注时，安静陪在旁边。')
         self.stat_labels[0].setText(str(int(self.ctrl.store['affinity'])));self.stat_labels[1].setText(f'{int(self.ctrl.store["focus_sessions"])} 次');self.stat_labels[2].setText(f'{int(self.ctrl.store["total_seconds"]//60)} 分钟')
         for key,cb in self.checks.items():cb.blockSignals(True);cb.setChecked(self.ctrl.store[key]);cb.blockSignals(False)
+        if hasattr(self,'move_freq_combo'):
+            idx=self.move_freq_combo.findData(_current_move_frequency(self.ctrl))
+            if idx>=0 and self.move_freq_combo.currentIndex()!=idx:
+                self.move_freq_combo.blockSignals(True);self.move_freq_combo.setCurrentIndex(idx);self.move_freq_combo.blockSignals(False)
         if hasattr(self,'voice_env_label'):
             self.voice_env_label.setText('当前环境：'+native.voice_output_allowed(self.ctrl.store)[1])
         for key,v in self.value_labels.items():

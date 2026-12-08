@@ -106,6 +106,7 @@ def build_macos_source_zip() -> dict:
             f'{PREFIX}/tools/build_macos.sh',
             f'{PREFIX}/SiDesktopPet-macOS.spec',
             f'{PREFIX}/tests/test_macos_and_ios_compat.py',
+            f'{PREFIX}/tests/test_screen_edge_and_frequency.py',
             f'{PREFIX}/tests/test_physics.py',
             f'{PREFIX}/tests/fixtures/shared_preferences_vectors.json',
         ):

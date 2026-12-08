@@ -6,7 +6,22 @@ from PySide6.QtCore import QObject, Signal, QPoint
 from PySide6.QtGui import QCursor, QGuiApplication
 from .physics import Physics, Platform
 from .companion import Companion, CONTACT_OPTIONS
+from .storage import MOVE_FREQUENCIES
 from . import native
+
+MOVE_FREQUENCY_OPTIONS = (
+    ('off', '静止（不主动移动）'),
+    ('low', '低频（少移动 · 防遮挡）'),
+    ('normal', '中频（默认）'),
+    ('high', '高频（更活跃）'),
+)
+
+MOVE_FREQUENCY_PROFILES = {
+    'off':    {'walk_weight': (0, 0),   'idle_interval': (20.0, 40.0), 'walk_duration': (0.0, 0.0)},
+    'low':    {'walk_weight': (7, 4),   'idle_interval': (35.0, 75.0), 'walk_duration': (4.0, 8.0)},
+    'normal': {'walk_weight': (19, 11), 'idle_interval': (12.0, 30.0), 'walk_duration': (8.0, 16.0)},
+    'high':   {'walk_weight': (36, 20), 'idle_interval': (6.0, 15.0),  'walk_duration': (10.0, 20.0)},
+}
 
 class Controller(QObject):
     changed=Signal()
@@ -30,6 +45,7 @@ class Controller(QObject):
         self.walk_distance=0;self.idle_next=time.monotonic()+random.uniform(3.2,6.5)
         self.idle_clip=None;self.idle_until=0;self.idle_last=None
         self._gaze_idx=None;self._gaze_angle=None
+        self._stuck_walk_time=0.0
         self.keys=set();self.last_save=time.monotonic();self.started=time.monotonic()
         self.scenes=list(QGuiApplication.screens())
         self.refresh_platforms()
@@ -74,19 +90,93 @@ class Controller(QObject):
         screen=min(self.scenes,key=lambda s:(s.availableGeometry().center().x()-b.x)**2+(s.availableGeometry().center().y()-b.y)**2)
         g=screen.availableGeometry()
         scale=self.store['scale'];half_width=96*scale
-        b.x=max(g.left()+half_width+8,min(g.right()-half_width-8,b.x))
-        b.y=max(g.top()+202*scale+8,min(g.bottom()-self.store['bottom_offset']-6*scale,b.y))
+        lo_x,hi_x=g.left()+half_width+8,g.right()-half_width-8
+        if lo_x>hi_x:lo_x=hi_x=(g.left()+g.right())/2
+        lo_y,hi_y=g.top()+202*scale+8,g.bottom()-self.store['bottom_offset']-6*scale
+        if lo_y>hi_y:lo_y=hi_y=(g.top()+g.bottom())/2
+        b.x=max(lo_x,min(hi_x,b.x))
+        b.y=max(lo_y,min(hi_y,b.y))
 
     def _walk_margin(self,screen):
         """Keep the whole sprite canvas inside a screen while walking."""
         g=screen.availableGeometry()
         return min(96*self.store['scale'],max(0,(g.width()-2)/2))
 
+    def _screen_walk_bounds(self,x,y):
+        """Return (safe_left, safe_right) for the contiguous screen band at height y."""
+        if not self.scenes:return None
+        ry=round(y)
+        band_screens=[s for s in self.scenes if s.availableGeometry().top()-2<=ry<=s.availableGeometry().bottom()+2]
+        if not band_screens:
+            nearest=min(self.scenes,key=lambda s:(s.availableGeometry().center().x()-x)**2+(s.availableGeometry().center().y()-y)**2)
+            band_screens=[nearest]
+        band_screens.sort(key=lambda s:s.availableGeometry().left())
+        bands=[]
+        for s in band_screens:
+            g=s.availableGeometry()
+            if bands and g.left()<=bands[-1][1]+2:
+                prev_left,prev_right,left_s,_=bands[-1]
+                bands[-1]=(prev_left,max(prev_right,g.right()),left_s,s)
+            else:
+                bands.append((g.left(),g.right(),s,s))
+        chosen=min(bands,key=lambda item:0 if item[0]<=x<=item[1] else min(abs(x-item[0]),abs(x-item[1])))
+        band_left,band_right,left_s,right_s=chosen
+        safe_left=band_left+self._walk_margin(left_s)
+        safe_right=band_right-self._walk_margin(right_s)
+        if safe_left>safe_right:
+            mid=(band_left+band_right)/2.0
+            return mid,mid
+        return float(safe_left),float(safe_right)
+
     def _walk_inside(self,x,y):
-        for screen in self.scenes:
-            g=screen.availableGeometry();margin=self._walk_margin(screen)
-            if g.adjusted(margin,0,-margin,0).contains(round(x),round(y)):return True
-        return False
+        bounds=self._screen_walk_bounds(x,y)
+        if bounds is None:return False
+        ry=round(y)
+        if not any(s.availableGeometry().top()-2<=ry<=s.availableGeometry().bottom()+2 for s in self.scenes):
+            return False
+        return bounds[0]<=x<=bounds[1]
+
+    def _pick_inward_direction(self,bounds=None):
+        b=self.physics.body
+        if bounds is None:
+            bounds=self._screen_walk_bounds(b.x,b.y-1)
+        if bounds is not None:
+            safe_left,safe_right=bounds
+            if b.x>=safe_right-16:return -1
+            if b.x<=safe_left+16:return 1
+        return random.choice([-1,1])
+
+    def effective_move_frequency(self):
+        if not self.store['wander']:return 'off'
+        freq=self.store.get('move_frequency','normal')
+        return freq if freq in MOVE_FREQUENCIES else 'normal'
+
+    def set_move_frequency(self,freq):
+        if freq not in MOVE_FREQUENCIES:
+            raise ValueError(f'Unknown move frequency: {freq}')
+        now=time.monotonic()
+        self.store['move_frequency']=freq
+        self.store['wander']=(freq!='off')
+        self.store.save()
+        if freq=='off':
+            if self.action=='walk' and not self.store['manual']:
+                self.action='idle'
+                self._stuck_walk_time=0.0
+        else:
+            lo,hi=MOVE_FREQUENCY_PROFILES[freq]['idle_interval']
+            if self.action!='walk' and self.decision_at>now+hi:
+                self.decision_at=now+random.uniform(lo,hi)
+        self.changed.emit()
+
+    def set_wander(self,enabled):
+        enabled=bool(enabled)
+        if not enabled:
+            self.set_move_frequency('off')
+            return
+        freq=self.store.get('move_frequency','normal')
+        if freq not in MOVE_FREQUENCIES or freq=='off':
+            freq='normal'
+        self.set_move_frequency(freq)
 
     def recover(self):
         self.store['clickthrough']=False;self.hidden=False;self.sleeping=False
@@ -132,7 +222,10 @@ class Controller(QObject):
         self.action=action;self.override_until=now+{'sit':18,'sleep':999999,'wave':2,'think':5,'review':5,'special':4,'idle':8}.get(action,5)
         self.physics.body.vx=0
         if action=='sleep':self.sleeping=True;self.say('借你桌面一角。醒来再继续。',True) if announce else None
-        elif action=='walk':self.override_until=0;self.decision_at=now+random.uniform(6,12);self.action='walk';self.say('别急，我随处看看。',True) if announce else None
+        elif action=='walk':
+            self.override_until=0;self.decision_at=now+random.uniform(6,12);self.action='walk'
+            self.direction=self._pick_inward_direction();self._stuck_walk_time=0.0
+            self.say('别急，我随处看看。',True) if announce else None
         elif action=='jump':
             if self.physics.jump(520):self.override_until=now+1.2;self.say('这点高度，还难不倒我。',True) if announce else None
             else:self.override_until=0
@@ -216,8 +309,8 @@ class Controller(QObject):
         v=max(abs(float(speed)),abs(float(current_vx)),1.0)
         return v/9+v*max(dt,.016)+4.0
 
-    def _guide_window_walk(self,now,dt,velocity):
-        """Turn before a window ledge ends; wait on ledges too short to pace."""
+    def _guide_window_walk(self,now,dt,velocity,safe_bounds=None):
+        """Turn before a window ledge or screen edge ends; wait on ledges too short to pace."""
         b=self.physics.body
         support=None
         if b.support and b.support.startswith('window:'):
@@ -226,17 +319,28 @@ class Controller(QObject):
             support=next((p for p in self.physics.platforms if p.key==b.support),None)
         if support is None:
             return velocity
+        eff_left=max(support.left,safe_bounds[0]) if safe_bounds is not None else support.left
+        eff_right=min(support.right,safe_bounds[1]) if safe_bounds is not None else support.right
+        if eff_left>eff_right:
+            self.action='idle'
+            self.decision_at=now+random.uniform(5,12)
+            return 0.0
         speed=float(self.store['speed'])
         margin=self._window_turn_margin(speed,dt,b.vx)
-        left=support.left+margin;right=support.right-margin
+        left=eff_left+margin;right=eff_right-margin
         # Require about half a second of clear travel between the two turn
         # points.  Otherwise the pet would flip direction every few frames or
         # step off while braking, so let the walk settle back into idle.
         if right-left<max(24.0,speed*.5):
-            center=(support.left+support.right)/2
+            center=(eff_left+eff_right)/2
             outside=b.x<left or b.x>right
             if outside:
                 self.direction=1 if b.x<center else -1
+                if safe_bounds is not None:
+                    if (self.direction>0 and b.x>=safe_bounds[1]-0.5) or (self.direction<0 and b.x<=safe_bounds[0]+0.5):
+                        self.action='idle'
+                        self.decision_at=now+random.uniform(5,12)
+                        return 0.0
                 if right>=left:
                     # Keep steering back into the safe corridor; settle only
                     # after there is enough room to brake inside it.
@@ -289,6 +393,7 @@ class Controller(QObject):
         velocity=None
         if b.dragging:
             self.set_state('jumping');return
+        bounds=self._screen_walk_bounds(b.x,b.y-1)
         if self.store['manual']:
             velocity=(int('right' in self.keys)-int('left' in self.keys))*self.store['speed']
         elif now<self.override_until:
@@ -301,11 +406,14 @@ class Controller(QObject):
             affinity=float(self.store['affinity'])
             late_night=(hour>=22 or hour<5)
             cheerful=(mood>=75 or affinity>=15)
-            if self.store['wander']:
+            freq=self.effective_move_frequency()
+            profile=MOVE_FREQUENCY_PROFILES[freq]
+            walk_w=profile['walk_weight'][1 if late_night else 0]
+            if walk_w>0:
                 actions=['idle','walk','sit','sleep','special','wave']
                 weights=[
                     54 if not late_night else 46,
-                    19 if not late_night else 11,
+                    walk_w,
                     15,
                     10 if late_night else (5 if mood<40 else 3),
                     4 if cheerful else 2,
@@ -315,35 +423,90 @@ class Controller(QObject):
                 actions=['idle','sit','special','sleep']
                 weights=[70,22,4 if cheerful else 2,6 if late_night else 2]
             self.action=random.choices(actions,weights)[0]
-            self.direction=random.choice([-1,1]);self.decision_at=now+random.uniform(12,30)
+            self.direction=self._pick_inward_direction(bounds)
+            interval=profile['walk_duration'] if self.action=='walk' else profile['idle_interval']
+            self.decision_at=now+random.uniform(*interval)
         if not self.store['manual'] and self.action=='walk' and now>=self.override_until and not (self.focus_end or self.store['quiet_mode']):
             velocity=self.direction*self.store['speed']
-        # Turn at screen edges, but allow a contiguous extended screen at the same height.
-        if velocity and b.support:
-            target=b.x+velocity*max(dt,0.016)
-            if not self._walk_inside(target,b.y-1):
-                self.direction*=-1;velocity=-velocity
-            elif not self.store['manual'] and self.action=='walk':
-                # Window ledges are narrower than the screen: turn on the
-                # current visible segment instead of walking over its end.
-                # Manual keys are deliberately not guided, so the user can
-                # still step off a window edge on purpose.
-                velocity=self._guide_window_walk(now,dt,velocity)
+        # Guard against walking outward past screen boundaries or corner ledges.
+        if velocity and b.support and bounds is not None:
+            safe_left,safe_right=bounds
+            step_dt=max(dt,0.016)
+            if self.store['manual']:
+                if velocity>0 and (b.x>=safe_right-0.5 or b.x+velocity*step_dt>safe_right):
+                    if b.x>=safe_right-0.5:
+                        velocity=0.0;b.vx=min(0.0,b.vx)
+                    else:
+                        velocity=max(0.0,(safe_right-b.x)/step_dt)
+                elif velocity<0 and (b.x<=safe_left+0.5 or b.x+velocity*step_dt<safe_left):
+                    if b.x<=safe_left+0.5:
+                        velocity=0.0;b.vx=max(0.0,b.vx)
+                    else:
+                        velocity=min(0.0,(safe_left-b.x)/step_dt)
+            elif self.action=='walk':
+                if b.support.startswith('window:'):
+                    # Window ledges are narrower than the screen: intersect with
+                    # screen bounds so corner ledges never trap the pet.
+                    velocity=self._guide_window_walk(now,dt,velocity,safe_bounds=bounds)
+                else:
+                    speed=float(self.store['speed'])
+                    brake=max(abs(b.vx),abs(velocity))/9.0+abs(velocity)*step_dt+1.0
+                    if safe_right-safe_left<24.0:
+                        self.action='idle';self.decision_at=now+random.uniform(6,12);velocity=0.0
+                    elif self.direction>0 and (b.x>=safe_right-0.5 or b.x+brake>=safe_right):
+                        self.direction=-1;velocity=-speed
+                        if b.x>=safe_right-0.5 and b.vx>0:b.vx=0.0
+                    elif self.direction<0 and (b.x<=safe_left+0.5 or b.x-brake<=safe_left):
+                        self.direction=1;velocity=speed
+                        if b.x<=safe_left+0.5 and b.vx<0:b.vx=0.0
         if b.support:
             target_velocity=velocity or 0
             blend=1-math.exp(-min(dt,.2)*9)
             velocity=b.vx+(target_velocity-b.vx)*blend
             if abs(velocity)<.5:velocity=0
+            if bounds is not None:
+                safe_left,safe_right=bounds
+                if b.x>=safe_right-0.5 and velocity>0:velocity=0.0
+                elif b.x<=safe_left+0.5 and velocity<0:velocity=0.0
         old_x=b.x;was_grounded=bool(b.support)
         impact=self.physics.step(dt,velocity,restitution=0.12)
-        if was_grounded and b.support:self.walk_distance+=abs(b.x-old_x)
+        post_bounds=self._screen_walk_bounds(b.x,b.y-1)
+        if post_bounds is not None:
+            safe_left,safe_right=post_bounds
+            if was_grounded and b.support:
+                if b.x>safe_right:
+                    if old_x<=safe_right+0.5:b.x=safe_right
+                    elif b.x>old_x:b.x=old_x
+                    if b.vx>0:b.vx=0.0
+                elif b.x<safe_left:
+                    if old_x>=safe_left-0.5:b.x=safe_left
+                    elif b.x<old_x:b.x=old_x
+                    if b.vx<0:b.vx=0.0
+            elif not b.support:
+                if b.x>safe_right and b.vx>0:b.x=safe_right;b.vx=0.0
+                elif b.x<safe_left and b.vx<0:b.x=safe_left;b.vx=0.0
+                nearest_screen=min(self.scenes,key=lambda s:(s.availableGeometry().center().x()-b.x)**2+(s.availableGeometry().center().y()-b.y)**2)
+                top_limit=nearest_screen.availableGeometry().top()+8
+                if b.y<top_limit and b.vy<0:b.y=top_limit;b.vy=0.0
+        moved_x=abs(b.x-old_x)
+        if was_grounded and b.support:self.walk_distance+=moved_x
+        if not self.store['manual'] and self.action=='walk' and b.support and dt>0:
+            if moved_x<0.05*max(dt*60.0,1.0):
+                self._stuck_walk_time+=dt
+                if self._stuck_walk_time>=0.25:
+                    self.action='idle';self.decision_at=now+random.uniform(6,12);b.vx=0.0;self._stuck_walk_time=0.0
+            else:
+                self._stuck_walk_time=0.0
+        else:
+            self._stuck_walk_time=0.0
         if not b.support:
             self.set_state('jumping')
-        elif abs(b.vx)>12:
+        elif abs(b.vx)>12 and (dt<=0 or moved_x>1e-4):
             self.set_state('walk-right' if b.vx>0 else 'walk-left')
         else:
             action=self.action
             if now>=self.override_until and action not in {'idle','walk','sit','sleep','special'}:action='idle'
+            if action=='walk':action='idle'
             state={'sit':'sitting','sleep':'sleeping','wave':'waving','think':'running','special':'running','review':'review','failed':'failed','jump':'idle'}.get(action,'idle')
             self.set_state(state)
         if impact>900:self.say('落地。下次先打个招呼？')

@@ -6,9 +6,11 @@ from datetime import datetime
 from pathlib import Path
 from .sync_v1 import Ledger, SyncError, COUNTERS, legacy_event
 
+MOVE_FREQUENCIES = ('off', 'low', 'normal', 'high')
+
 DEFAULTS = {
     'scale':2.0, 'speed':65, 'gravity':1250, 'fps':60,
-    'wander':True, 'window_edges':True, 'cursor_follow':True,
+    'wander':True, 'move_frequency':'normal', 'window_edges':True, 'cursor_follow':True,
     'clickthrough':False, 'topmost':True, 'manual':False,
     'bubbles':True, 'outline':False, 'shadow':True,
     'quiet_mode':False, 'auto_dock':True,
@@ -55,9 +57,12 @@ class Store:
         self.sync_ledger=None
         self.values=DEFAULTS.copy()
         self.values['history']=[]
+        has_move_freq=False
         try:
             payload=json.loads(self.path.read_text(encoding='utf-8'))
-            if isinstance(payload,dict): self.values.update({k:v for k,v in payload.items() if k in DEFAULTS})
+            if isinstance(payload,dict):
+                has_move_freq='move_frequency' in payload
+                self.values.update({k:v for k,v in payload.items() if k in DEFAULTS})
         except (OSError,ValueError): pass
         for k,lo,hi in [('scale',0.75,3),('speed',15,220),('gravity',100,2500),('fps',15,60),('bottom_offset',0,200),('focus_minutes',1,120),('voice_volume',0,100)]:
             try: self.values[k]=max(lo,min(hi,float(self.values[k])))
@@ -67,6 +72,14 @@ class Store:
             except (ValueError,TypeError): self.values[k]=DEFAULTS[k]
         for k,v in DEFAULTS.items():
             if isinstance(v,bool): self.values[k]=self.values[k] if isinstance(self.values[k],bool) else v
+        freq=self.values.get('move_frequency',DEFAULTS['move_frequency'])
+        if not isinstance(freq,str) or freq not in MOVE_FREQUENCIES:
+            freq='off' if not self.values['wander'] else DEFAULTS['move_frequency']
+        elif not has_move_freq and not self.values['wander']:
+            freq='off'
+        self.values['move_frequency']=freq
+        if freq=='off':
+            self.values['wander']=False
         if not isinstance(self.values['voice_profile_id'],str):self.values['voice_profile_id']=DEFAULTS['voice_profile_id']
         if not isinstance(self.values.get('voice_blocked_games',''),str):self.values['voice_blocked_games']=''
         if not isinstance(self.values['history'],list): self.values['history']=[]
