@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>祀 · Cloud Run 模型后台控制台</title>
+<style>
+  :root {
+    --bg: #0f1614; --panel: #16221f; --panel2: #1c2c27; --border: #2c453c;
+    --accent: #73dfc4; --gold: #d6b25e; --danger: #f06d6d; --text: #eef4f1; --muted: #8fa69d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+  h1 { margin: 0; font-size: 20px; color: #f6f3e8; }
+  .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .auth-bar { display: flex; gap: 8px; align-items: center; }
+  input, select, textarea {
+    background: #101917; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 13px;
+  }
+  button {
+    border: 1px solid var(--border); background: #203731; color: var(--text);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 600;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: linear-gradient(135deg, #216655, #184942); border-color: var(--accent); }
+  button.danger { background: #461f22; border-color: var(--danger); color: #ffd4d4; }
+  button.gold { background: #3f3318; border-color: var(--gold); color: #fae7b2; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .k { font-size: 12px; color: var(--muted); }
+  .v { font-size: 20px; font-weight: 700; margin-top: 6px; color: var(--accent); }
+  .v.gold { color: var(--gold); }
+  .v.danger { color: var(--danger); }
+  .two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; margin-top: 16px; }
+  @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+  h2 { margin: 0 0 12px 0; font-size: 15px; color: var(--gold); }
+  .row { display: grid; grid-template-columns: 140px 1fr; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 13px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .log {
+    margin-top: 10px; background: #0c1210; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+    min-height: 110px; max-height: 240px; overflow: auto; white-space: pre-wrap; color: #cde2da;
+  }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: #1e3730; color: var(--accent); border: 1px solid var(--border); margin: 2px 4px 2px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>祀 · Cloud Run 微调模型后台控制台</h1>
+      <div class="sub">管理云端 Qwen2.5-3B (`si-lang-v8` / `si-vl-v6`) · L4 GPU / 纯 CPU 混合路由 · 预算护栏与熔断开关</div>
+    </div>
+    <div class="auth-bar">
+      <input id="token" type="password" placeholder="输入 SI_ADMIN_TOKEN" style="width:200px" />
+      <button class="primary" onclick="saveTokenAndRefresh()">连接 / 刷新</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card"><div class="k">运行算力模式</div><div class="v" id="st-mode">--</div><div class="sub" id="st-hw">--</div></div>
+    <div class="card"><div class="k">服务状态 & 今日请求</div><div class="v" id="st-req">--</div><div class="sub" id="st-cap">--</div></div>
+    <div class="card"><div class="k">视觉路由模式</div><div class="v gold" id="st-vis">--</div><div class="sub" id="st-gem">--</div></div>
+    <div class="card"><div class="k">本实例运行估算</div><div class="v gold" id="st-cost">--</div><div class="sub" id="st-up">--</div></div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <h2>运行参数与安全护栏（持久化至 GCS）</h2>
+      <div class="row"><label>主力语言模型</label><input id="cfg-lang" /></div>
+      <div class="row"><label>本地视觉模型</label><input id="cfg-vl" /></div>
+      <div class="row"><label>看图路由策略</label>
+        <select id="cfg-vroute">
+          <option value="auto">auto（L4 GPU 用本地 si-vl-v6 / 纯 CPU 自动切 Gemini）</option>
+          <option value="local_vl">local_vl（强制本地 si-vl-v6）</option>
+          <option value="gemini">gemini（强制走 Gemini Vision API）</option>
+        </select>
+      </div>
+      <div class="row"><label>显存保活 keep_alive</label><input id="cfg-keep" placeholder="如 5m / 10m / 0" /></div>
+      <div class="row"><label>温度 / Top-P</label>
+        <div style="display:flex;gap:8px"><input id="cfg-temp" type="number" step="0.05" style="width:90px" /><input id="cfg-topp" type="number" step="0.05" style="width:90px" /></div>
+      </div>
+      <div class="row"><label>上下文 / 最大输出</label>
+        <div style="display:flex;gap:8px"><input id="cfg-ctx" type="number" style="width:100px" /><input id="cfg-pred" type="number" style="width:100px" /></div>
+      </div>
+      <div class="row"><label>每日请求上限 / RPM</label>
+        <div style="display:flex;gap:8px"><input id="cfg-dcap" type="number" style="width:100px" /><input id="cfg-rpm" type="number" style="width:100px" /></div>
+      </div>
+      <div class="actions">
+        <button class="primary" onclick="saveConfig()">保存配置</button>
+        <button class="gold" onclick="warmup()">预热主力模型</button>
+        <button onclick="unloadAll()">释放显存 / 卸载</button>
+        <button class="danger" id="btn-pause" onclick="togglePause()">一键熔断暂停</button>
+        <button onclick="resetCounters()">重置今日计数</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>实时模型状态 & 对话测速</h2>
+      <div class="k">已注册模型：</div>
+      <div id="list-installed" style="margin:6px 0 10px 0">--</div>
+      <div class="k">当前常驻显存/内存：</div>
+      <div id="list-loaded" style="margin:6px 0 12px 0">--</div>
+      <div style="display:flex;gap:8px">
+        <input id="test-msg" value="祀，汇报一下云端运行状态。" style="flex:1" />
+        <button class="primary" onclick="runTest()">发送测速</button>
+      </div>
+      <div class="log" id="log-box">就绪。点击右上角「连接 / 刷新」加载云端状态。</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let lastStatus = null;
+
+function getToken() { return $('token').value.trim() || sessionStorage.getItem('si_admin_token') || ''; }
+function log(msg) {
+  const el = $('log-box');
+  el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent;
+}
+
+async function api(path, method = 'GET', body = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  const tok = getToken();
+  if (tok) headers['X-Admin-Token'] = tok;
+  const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+function renderStatus(s) {
+  lastStatus = s;
+  $('st-mode').textContent = s.mode;
+  $('st-hw').textContent = s.gpu.has_gpu
+    ? `${s.gpu.name} · VRAM ${s.gpu.vram_used_mb}/${s.gpu.vram_total_mb} MB (${s.gpu.util_pct}%)`
+    : `RAM ${s.ram.ram_used_mb}/${s.ram.ram_total_mb} MB`;
+  const paused = s.config.service_paused;
+  $('st-req').textContent = paused ? '已熔断暂停' : `${s.stats.requests_today} 次`;
+  $('st-req').className = 'v' + (paused ? ' danger' : '');
+  $('st-cap').textContent = `上限 ${s.config.daily_request_cap}/日 · 限流 ${s.config.rate_limit_rpm}/分`;
+  $('st-vis').textContent = s.effective_vision_route;
+  $('st-gem').textContent = s.gemini_key_configured ? 'Gemini Key 已就绪' : '未配置 Gemini Key';
+  $('st-cost').textContent = `$${s.est_instance_usd.toFixed(4)}`;
+  $('st-up').textContent = `本实例已活 ${s.uptime_s}s (~$${s.est_hourly_usd}/h)`;
+
+  $('cfg-lang').value = s.config.active_lang_model;
+  $('cfg-vl').value = s.config.active_vl_model;
+  $('cfg-vroute').value = s.config.vision_route;
+  $('cfg-keep').value = s.config.keep_alive;
+  $('cfg-temp').value = s.config.temperature;
+  $('cfg-topp').value = s.config.top_p;
+  $('cfg-ctx').value = s.config.num_ctx;
+  $('cfg-pred').value = s.config.num_predict;
+  $('cfg-dcap').value = s.config.daily_request_cap;
+  $('cfg-rpm').value = s.config.rate_limit_rpm;
+  $('btn-pause').textContent = paused ? '恢复对外服务' : '一键熔断暂停';
+
+  $('list-installed').innerHTML = (s.ollama.installed || []).map(m => `<span class="pill">${m.name} (${m.size_mb}MB)</span>`).join('') || '暂无';
+  $('list-loaded').innerHTML = (s.ollama.loaded || []).map(m => `<span class="pill">${m.name} · VRAM ${m.size_vram_mb}MB</span>`).join('') || '休眠中（冷态）';
+}
+
+async function saveTokenAndRefresh() {
+  if ($('token').value.trim()) sessionStorage.setItem('si_admin_token', $('token').value.trim());
+  try {
+    const s = await api('/api/control/status');
+    renderStatus(s);
+    log(`状态刷新成功：${s.mode}，Ollama ${s.ollama.reachable ? '在线' : '离线'}`);
+  } catch (e) { log('刷新失败：' + e.message); }
+}
+
+async function saveConfig() {
+  try {
+    const res = await api('/api/control/config', 'POST', {
+      active_lang_model: $('cfg-lang').value.trim(),
+      active_vl_model: $('cfg-vl').value.trim(),
+      vision_route: $('cfg-vroute').value,
+      keep_alive: $('cfg-keep').value.trim(),
+      temperature: +$('cfg-temp').value,
+      top_p: +$('cfg-topp').value,
+      num_ctx: +$('cfg-ctx').value,
+      num_predict: +$('cfg-pred').value,
+      daily_request_cap: +$('cfg-dcap').value,
+      rate_limit_rpm: +$('cfg-rpm').value,
+    });
+    renderStatus(res.status);
+    log(`配置已更新（持久化=${res.persisted}）`);
+  } catch (e) { log('保存失败：' + e.message); }
+}
+
+async function togglePause() {
+  const next = !(lastStatus && lastStatus.config.service_paused);
+  try {
+    const res = await api('/api/control/config', 'POST', { service_paused: next });
+    renderStatus(res.status);
+    log(next ? '已触发紧急熔断，停止对外推理！' : '已恢复对外服务。');
+  } catch (e) { log('切换失败：' + e.message); }
+}
+
+async function warmup() {
+  log('正在预热模型到显存/内存...');
+  try {
+    const res = await api('/api/control/warmup', 'POST', { model: $('cfg-lang').value.trim() });
+    renderStatus(res.status);
+    log(`预热完成：${res.model} 耗时 ${res.warmup_ms} ms`);
+  } catch (e) { log('预热失败：' + e.message); }
+}
+
+async function unloadAll() {
+  try {
+    const res = await api('/api/control/unload', 'POST', {});
+    renderStatus(res.status);
+    log(`已释放模型：${(res.unloaded || []).join(', ') || '无常驻模型'}`);
+  } catch (e) { log('卸载失败：' + e.message); }
+}
+
+async function resetCounters() {
+  try {
+    const res = await api('/api/control/reset-counters', 'POST', {});
+    renderStatus(res.status);
+    log('今日计数已清零。');
+  } catch (e) { log('重置失败：' + e.message); }
+}
+
+async function runTest() {
+  log('发送测速请求中...');
+  try {
+    const res = await api('/api/control/test', 'POST', { message: $('test-msg').value });
+    log(`回复 (${res.latency_ms}ms, ${res.tokens} tok, ${res.tok_per_s} tok/s):\n${res.reply}`);
+    await saveTokenAndRefresh();
+  } catch (e) { log('测速失败：' + e.message); }
+}
+
+const savedTok = sessionStorage.getItem('si_admin_token');
+if (savedTok) $('token').value = savedTok;
+saveTokenAndRefresh();
+</script>
+</body>
+</html>

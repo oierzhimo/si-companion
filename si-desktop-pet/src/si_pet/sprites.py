@@ -24,7 +24,7 @@ class Sprites:
     def source(self,state,index):
         key=(state,index)
         if key in self.sources:self.sources.move_to_end(key);return self.sources[key]
-        return self.remember(self.sources,key,QPixmap(str(self.frames[state][index])),20)
+        return self.remember(self.sources,key,QPixmap(str(self.frames[state][index])),48)
 
     def index(self,state,elapsed_ms):
         ds=self.durations[state];t=elapsed_ms%sum(ds)
@@ -37,13 +37,13 @@ class Sprites:
         key=(state,index,round(scale,3),round(dpr,3))
         if key not in self.cache:
             pix=self.source(state,index).scaled(round(192*scale*dpr),round(208*scale*dpr),Qt.AspectRatioMode.IgnoreAspectRatio,Qt.TransformationMode.SmoothTransformation)
-            pix.setDevicePixelRatio(dpr);self.remember(self.cache,key,pix,48)
+            pix.setDevicePixelRatio(dpr);self.remember(self.cache,key,pix,96)
         self.cache.move_to_end(key)
         return self.cache[key]
 
     def mask(self,state,index,scale):
         key=(state,index,round(scale,2))
-        if key not in self.mask_cache:self.remember(self.mask_cache,key,QRegion(self.pixmap(state,index,scale).mask()),32)
+        if key not in self.mask_cache:self.remember(self.mask_cache,key,QRegion(self.pixmap(state,index,scale).mask()),64)
         return QRegion(self.mask_cache[key])
 
     def outline(self,state,index,scale,dpr=1):

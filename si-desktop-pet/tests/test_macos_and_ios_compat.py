@@ -150,7 +150,7 @@ class IOSAndWebPWAAssetTests(unittest.TestCase):
         html = (web / 'index.html').read_text(encoding='utf-8')
         self.assertIn('apple-mobile-web-app-capable', html)
         self.assertIn('manifest.webmanifest', html)
-        self.assertIn('SiDesktopPet-2.1.2-macOS-Source.zip', html)
+        self.assertIn('SiDesktopPet-2.2.0-macOS-Source.zip', html)
         self.assertIn('SiCompanion-Android-0.1.3-preview.apk', html)
 
         js = (web / 'app.js').read_text(encoding='utf-8')

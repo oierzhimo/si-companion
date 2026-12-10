@@ -168,8 +168,10 @@ class PetWindow(QWidget):
             region=self.ctrl.sprites.mask(state,index,s)
             if blending and self._prev_anim is not None:
                 region=region.united(self.ctrl.sprites.mask(self._prev_anim[0],self._prev_anim[1],s))
-            # Allow 2px headroom for subtle grounded breathing micro-motion on stationary poses
-            region=region.united(region.translated(0,-2))
+            # Allow headroom for grounded breathing micro-motion and walk/run bounce & micro-lean
+            region=region.united(region.translated(0,-4))
+            if state in ('walk-right','walk-left','running-right','running-left'):
+                region=region.united(region.translated(-4,0)).united(region.translated(4,0))
             if outline:
                 for dx,dy in [(-2,0),(2,0),(0,-2),(0,2)]:region=region.united(region.translated(dx,dy))
             if shadow:region=region.united(QRegion(QRect(round(62*s),round(197*s),round(68*s),round(7*s)),QRegion.RegionType.Ellipse))
@@ -200,17 +202,31 @@ class PetWindow(QWidget):
                 painter.setBrush(QColor(12,24,20,shadow_alpha))
                 painter.drawEllipse(QRectF(sx,sy,sw,sh))
         now=time.monotonic()
-        # Subtle organic breathing anchored at ground contact for settled stationary poses
-        breathe_sy=1.0
-        if (state=='sitting' and index==3) or (state=='sleeping' and index==3) or (state in ('idle','look') and index==0):
+        # Subtle organic breathing, grounded footstep bounce/lean, and jump squash-stretch
+        breathe_sy=1.0;bob_y=0.0;lean_deg=0.0
+        last_idx=max(0,len(self.ctrl.sprites.frames[state])-1)
+        if (state in ('sitting','sleeping') and index==last_idx) or (state in ('idle','look') and index==0):
             freq=1.35 if state=='sleeping' else 2.05
             amp=0.0065 if state=='sleeping' else 0.0045
             breathe_sy=1.0+amp*(0.5+0.5*math.sin(now*freq))
+        elif state in ('walk-right','walk-left','running-right','running-left'):
+            is_run=state.startswith('running-')
+            stride=max(16.0,float(self.ctrl.store['speed'])*(1.22 if is_run else 0.96))
+            phase=(self.ctrl.walk_distance/stride)%1.0
+            bob_y=-abs(math.sin(phase*math.pi*2.0))*(3.8 if is_run else 2.4)*s
+            sign=1.0 if state.endswith('-right') else -1.0
+            lean_deg=sign*((2.0 if is_run else 1.0)+0.3*math.sin(phase*math.pi*2.0))
+        elif state=='jumping':
+            b=self.ctrl.physics.body
+            if not b.support and b.vy<-170:breathe_sy=1.028
+            elif b.support and now<getattr(self.ctrl,'_land_until',0.0):breathe_sy=0.965
         painter.save()
-        if abs(breathe_sy-1.0)>1e-4:
-            anchor_y=202.0*s
-            painter.translate(0.0,anchor_y*(1.0-breathe_sy))
-            painter.scale(1.0,breathe_sy)
+        if abs(breathe_sy-1.0)>1e-4 or abs(bob_y)>1e-3 or abs(lean_deg)>1e-3:
+            anchor_x=96.0*s;anchor_y=202.0*s
+            painter.translate(anchor_x,anchor_y+bob_y)
+            if abs(lean_deg)>1e-3:painter.rotate(lean_deg)
+            if abs(breathe_sy-1.0)>1e-4:painter.scale(1.0,breathe_sy)
+            painter.translate(-anchor_x,-anchor_y)
         if self.ctrl.store['outline'] or self.underMouse() and not self.ctrl.store['clickthrough']:
             tinted=self.ctrl.sprites.outline(state,index,s,dpr);painter.setOpacity(.65)
             for dx,dy in [(-2,0),(2,0),(0,-2),(0,2)]:painter.drawPixmap(dx,dy,tinted)

@@ -489,6 +489,8 @@ class Controller(QObject):
                 top_limit=nearest_screen.availableGeometry().top()+8
                 if b.y<top_limit and b.vy<0:b.y=top_limit;b.vy=0.0
         moved_x=abs(b.x-old_x)
+        if not was_grounded and b.support:
+            self._land_until=now+0.18
         if was_grounded and b.support:self.walk_distance+=moved_x
         if not self.store['manual'] and self.action=='walk' and b.support and dt>0:
             if moved_x<0.05*max(dt*60.0,1.0):
@@ -502,7 +504,11 @@ class Controller(QObject):
         if not b.support:
             self.set_state('jumping')
         elif abs(b.vx)>12 and (dt<=0 or moved_x>1e-4):
-            self.set_state('walk-right' if b.vx>0 else 'walk-left')
+            sprint_threshold=max(175.0,float(self.store['speed'])*1.48)
+            if abs(b.vx)>=sprint_threshold:
+                self.set_state('running-right' if b.vx>0 else 'running-left')
+            else:
+                self.set_state('walk-right' if b.vx>0 else 'walk-left')
         else:
             action=self.action
             if now>=self.override_until and action not in {'idle','walk','sit','sleep','special'}:action='idle'
@@ -523,10 +529,27 @@ class Controller(QObject):
 
     def animation(self):
         now=time.monotonic();elapsed=(now-self.state_started)*1000
-        if self.state.startswith('walk-'):
+        if self.state.startswith('walk-') or self.state in ('running-right','running-left'):
             count=len(self.sprites.frames[self.state])
-            stride=max(16,self.store['speed']*.96)
+            stride=max(16,self.store['speed']*(1.22 if self.state.startswith('running-') else .96))
             return self.state,int(self.walk_distance/stride*count)%count
+        if self.state=='jumping':
+            b=self.physics.body
+            count=len(self.sprites.frames['jumping'])
+            if count>=5:
+                if not b.support:
+                    if b.vy<-170:return 'jumping',1
+                    if b.vy<=170:return 'jumping',2
+                    return 'jumping',3
+                return 'jumping',4 if now<getattr(self,'_land_until',0.0) else 0
+        if self.state=='waving':
+            count=len(self.sprites.frames['waving'])
+            if count>=4:
+                peak=count-1
+                sway_lo=max(1,count//2)
+                seq=list(range(0,count))+list(range(peak-1,sway_lo-1,-1))+list(range(sway_lo+1,count))+list(range(peak-1,-1,-1))+[0]
+                step_ms=75 if count>=6 else 125
+                return 'waving',seq[int(elapsed//step_ms)%len(seq)]
         if self.state=='idle':
             if now>=self.idle_next:
                 choices=['blink','breathe','waiting','review']
@@ -548,7 +571,7 @@ class Controller(QObject):
             state,index=self.gaze()
             if state=='look':return 'look',index
         if self.state=='idle':return 'idle',0
-        # Non-walking one-shot gestures settle on final frame; waving and failed loop smoothly.
+        # Non-walking one-shot gestures settle on final frame; failed loops smoothly.
         if self.state in {'review','running','jumping','sitting','sleeping'}:
             total=sum(self.sprites.durations[self.state])
             return self.state,self.sprites.index(self.state,min(elapsed,max(0,total-1)))

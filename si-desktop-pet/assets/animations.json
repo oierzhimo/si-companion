@@ -10,10 +10,10 @@
     ],
     "durations": [
       280,
+      95,
+      95,
       110,
-      110,
-      140,
-      140,
+      180,
       320
     ],
     "master_size": [
@@ -30,17 +30,33 @@
       "hd/running-right/04.png",
       "hd/running-right/05.png",
       "hd/running-right/06.png",
-      "hd/running-right/07.png"
+      "hd/running-right/07.png",
+      "hd/running-right/08.png",
+      "hd/running-right/09.png",
+      "hd/running-right/10.png",
+      "hd/running-right/11.png",
+      "hd/running-right/12.png",
+      "hd/running-right/13.png",
+      "hd/running-right/14.png",
+      "hd/running-right/15.png"
     ],
     "durations": [
-      120,
-      120,
-      120,
-      120,
-      120,
-      120,
-      120,
-      220
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55
     ],
     "master_size": [
       1536,
@@ -56,17 +72,33 @@
       "hd/running-left/04.png",
       "hd/running-left/05.png",
       "hd/running-left/06.png",
-      "hd/running-left/07.png"
+      "hd/running-left/07.png",
+      "hd/running-left/08.png",
+      "hd/running-left/09.png",
+      "hd/running-left/10.png",
+      "hd/running-left/11.png",
+      "hd/running-left/12.png",
+      "hd/running-left/13.png",
+      "hd/running-left/14.png",
+      "hd/running-left/15.png"
     ],
     "durations": [
-      120,
-      120,
-      120,
-      120,
-      120,
-      120,
-      120,
-      220
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55,
+      55
     ],
     "master_size": [
       1536,
@@ -78,13 +110,19 @@
       "hd/waving/00.png",
       "hd/waving/01.png",
       "hd/waving/02.png",
-      "hd/waving/03.png"
+      "hd/waving/03.png",
+      "hd/waving/04.png",
+      "hd/waving/05.png",
+      "hd/waving/06.png"
     ],
     "durations": [
-      140,
-      140,
-      140,
-      280
+      80,
+      75,
+      75,
+      75,
+      75,
+      75,
+      160
     ],
     "master_size": [
       1536,
@@ -100,11 +138,11 @@
       "hd/jumping/04.png"
     ],
     "durations": [
+      110,
       140,
+      180,
       140,
-      140,
-      140,
-      280
+      220
     ],
     "master_size": [
       1536,
@@ -147,11 +185,11 @@
       "hd/waiting/05.png"
     ],
     "durations": [
-      150,
-      150,
-      150,
-      150,
-      150,
+      160,
+      160,
+      160,
+      160,
+      160,
       260
     ],
     "master_size": [
@@ -174,7 +212,7 @@
       120,
       120,
       120,
-      220
+      240
     ],
     "master_size": [
       1536,
@@ -250,13 +288,19 @@
       "hd/sitting/00.png",
       "hd/sitting/01.png",
       "hd/sitting/02.png",
-      "hd/sitting/03.png"
+      "hd/sitting/03.png",
+      "hd/sitting/04.png",
+      "hd/sitting/05.png",
+      "hd/sitting/06.png"
     ],
     "durations": [
-      420,
-      140,
-      220,
-      500
+      180,
+      100,
+      100,
+      100,
+      110,
+      110,
+      420
     ],
     "master_size": [
       1536,
@@ -268,13 +312,19 @@
       "hd/sleeping/00.png",
       "hd/sleeping/01.png",
       "hd/sleeping/02.png",
-      "hd/sleeping/03.png"
+      "hd/sleeping/03.png",
+      "hd/sleeping/04.png",
+      "hd/sleeping/05.png",
+      "hd/sleeping/06.png"
     ],
     "durations": [
-      420,
-      140,
-      220,
-      500
+      180,
+      100,
+      100,
+      100,
+      110,
+      110,
+      420
     ],
     "master_size": [
       1536,
@@ -290,17 +340,33 @@
       "hd/walk-right/04.png",
       "hd/walk-right/05.png",
       "hd/walk-right/06.png",
-      "hd/walk-right/07.png"
+      "hd/walk-right/07.png",
+      "hd/walk-right/08.png",
+      "hd/walk-right/09.png",
+      "hd/walk-right/10.png",
+      "hd/walk-right/11.png",
+      "hd/walk-right/12.png",
+      "hd/walk-right/13.png",
+      "hd/walk-right/14.png",
+      "hd/walk-right/15.png"
     ],
     "durations": [
-      120,
-      120,
-      120,
-      120,
-      120,
-      120,
-      120,
-      120
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60
     ],
     "master_size": [
       1536,
@@ -316,17 +382,33 @@
       "hd/walk-left/04.png",
       "hd/walk-left/05.png",
       "hd/walk-left/06.png",
-      "hd/walk-left/07.png"
+      "hd/walk-left/07.png",
+      "hd/walk-left/08.png",
+      "hd/walk-left/09.png",
+      "hd/walk-left/10.png",
+      "hd/walk-left/11.png",
+      "hd/walk-left/12.png",
+      "hd/walk-left/13.png",
+      "hd/walk-left/14.png",
+      "hd/walk-left/15.png"
     ],
     "durations": [
-      120,
-      120,
-      120,
-      120,
-      120,
-      120,
-      120,
-      120
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60,
+      60
     ],
     "master_size": [
       1536,
