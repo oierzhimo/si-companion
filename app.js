@@ -1,12 +1,12 @@
 /* =========================================================
-   小祀 · Si Companion Showcase v2.1.2 — Interactive Logic, Live Sync & i18n
+   小祀 · Si Companion Showcase v2.2.0 — Interactive Logic, Live Sync & i18n
    ========================================================= */
 
 const CONFIG = {
   feedbackEmail: "2477160494@qq.com",
   formSubmitEndpoint: "https://formsubmit.co/ajax/2477160494@qq.com",
   githubRepo: "https://github.com/oierzhimo/si-companion",
-  windowsDownloadUrl: "https://github.com/oierzhimo/si-companion/releases/download/v2.1.2/SiDesktopPet-2.1.2-Windows-x64.zip",
+  windowsDownloadUrl: "https://github.com/oierzhimo/si-companion/releases/download/v2.2.0/SiDesktopPet-2.2.0-Windows-x64.zip",
   sha256: "5ae7484af8d835ca028d78c8a16917e504225414e4f13666cb5b07ce53f5b7d4"
 };
 
@@ -78,7 +78,7 @@ const MOODS = {
 
 const I18N = {
   zh: {
-    pageTitle: "小祀 · Si Companion — 桌面陪伴伙伴 (v2.1.2)",
+    pageTitle: "小祀 · Si Companion — 桌面陪伴伙伴 (v2.2.0)",
     langButton: "English",
     "brand.name": "小祀 · Si Companion",
     "nav.intro": "项目简介",
@@ -89,11 +89,11 @@ const I18N = {
     "nav.faq": "常见问题",
     "nav.feedback": "意见反馈",
 
-    "hero.badge": "Windows / Mac mini / iOS 跨端支持 · v2.1.2 全新发布",
+    "hero.badge": "Windows / Mac mini / iOS 跨端支持 · v2.2.0 全新发布",
     "hero.title": "小祀 · 陪在你桌面与随身屏幕的伙伴",
     "hero.subtitle":
-      "支持 Windows 便携解压、Mac mini（Apple Silicon / Intel）原生桌宠与 iPhone/iPad 独立 PWA / SwiftUI 伴侣。v2.1.2 升级 3D 防穿模与对立平衡微动态、Soul Engine V1.2 数字人格，并在接入耳机且未开游戏时同步输出语音、拟声词与动作音效。",
-    "hero.ctaDownload": "获取全平台客户端 (v2.1.2)",
+      "支持 Windows 便携解压、Mac mini（Apple Silicon / Intel）原生桌宠与 iPhone/iPad 独立 PWA / SwiftUI 伴侣。v2.2.0 升级 3D 防穿模与对立平衡微动态、Soul Engine V1.2 数字人格，并在接入耳机且未开游戏时同步输出语音、拟声词与动作音效。",
+    "hero.ctaDownload": "获取全平台客户端 (v2.2.0)",
     "hero.ctaSync": "实时聊天与 iOS 随身模式",
     "hero.pill1": "✓ Windows / Mac mini / iOS 多端互通",
     "hero.pill2": "✓ 耳机感知 + 游戏自动静音 TTS",
@@ -112,13 +112,13 @@ const I18N = {
     "mood.sleepy": "打盹",
 
     "intro.kicker": "项目简介",
-    "intro.title": "什么是 si_accompany（小祀桌宠 v2.1.2）？",
+    "intro.title": "什么是 si_accompany（小祀桌宠 v2.2.0）？",
     "intro.desc":
       "小祀（Si Companion / si_accompany）是一个以《明日方舟：终末地》角色「祀」为形象的非官方开源同人桌面伙伴项目。主打低打扰、离线可用、界面清爽，并提供 Soul Engine V1.2 人格对话、智能语音音效与跨端数据同步。",
 
     "feat1.title": "3D 精修动作与防穿模升级",
     "feat1.desc":
-      "v2.1.2 修复蹲坐裙摆穿模并重绘五种高清神态头像，支持自主散步、窗口顶边落脚、拖拽重力与十六方向眼神跟随。",
+      "v2.2.0 修复蹲坐裙摆穿模并重绘五种高清神态头像，支持自主散步、窗口顶边落脚、拖拽重力与十六方向眼神跟随。",
     "feat2.title": "智能耳机语音 + 拟声词与动作声",
     "feat2.desc":
       "接入耳机且未打开 Apex、彩虹六号等本地游戏时默认同时输出语音与文本；支持「哼、咳咳、噗嗤」拟声词与执笔落墨、推茶盏、盖印章等动作音效。",
@@ -161,7 +161,7 @@ const I18N = {
     "sync.emptyJournal": "第一段相伴，从现在开始。",
 
     "dl.kicker": "获取软件",
-    "dl.title": "下载小祀（si_accompany v2.1.2）",
+    "dl.title": "下载小祀（si_accompany v2.2.0）",
     "dl.desc": "新手直接下载下方的 <strong>Windows 绿色便携版</strong> 即可，无需配置任何开发环境。",
     "dl.recommended": "新手推荐",
     "dl.winTitle": "祀桌宠 · Windows 绿色便携版",
@@ -169,11 +169,11 @@ const I18N = {
       "解压即用，内置完整运行环境、3D 防穿模精修动作帧组、立绘头像与中文指南。支持耳机/游戏感知智能语音（含拟声词与动作音效）、自适应深浅主题及多模型对话。",
     "dl.fileLabel": "文件名：",
     "dl.sizeLabel": "大小：",
-    "dl.winBtn": "下载 Windows 版 (v2.1.2)",
+    "dl.winBtn": "下载 Windows 版 (v2.2.0)",
     "dl.repoBtn": "访问 GitHub 仓库",
     "dl.copy": "复制",
     "dl.copied": "已复制 ✓",
-    "dl.macTitle": "Mac mini / macOS 版 (v2.1.2)",
+    "dl.macTitle": "Mac mini / macOS 版 (v2.2.0)",
     "dl.macDesc":
       "支持 Cocoa 置顶、深浅主题自动适配、system_profiler 耳机检测、afplay 语音音效与登录启动（LaunchAgents）。下载 Mac mini 源码便携包解压后双击 start_macos.command 即可运行，或执行 bash tools/build_macos.sh 生成 .app / .dmg。",
     "dl.macLink": "下载 Mac mini 版源码包 (.zip) →",
@@ -215,7 +215,7 @@ const I18N = {
 
     "step1.title": "按设备选择安装方式（Windows / Mac mini / iPhone & iPad）",
     "step1.desc":
-      "<strong>Windows：</strong>下载 <code>SiDesktopPet-2.1.2-Windows-x64.zip</code> 并右键「全部解压缩」到 <code>D:\\SiDesktopPet</code>；<br /><strong>Mac mini (macOS)：</strong>下载 <code>SiDesktopPet-2.1.2-macOS-Source.zip</code> 解压并双击 <code>start_macos.command</code> 即可运行（或执行 <code>bash tools/build_macos.sh</code> 生成 <code>.app</code> / <code>.dmg</code>）；<br /><strong>iPhone / iPad (iOS)：</strong>用 Safari 打开本网站 → 底部「分享」→「添加到主屏幕」，无需越狱即可全屏独立使用！",
+      "<strong>Windows：</strong>下载 <code>SiDesktopPet-2.2.0-Windows-x64.zip</code> 并右键「全部解压缩」到 <code>D:\\SiDesktopPet</code>；<br /><strong>Mac mini (macOS)：</strong>下载 <code>SiDesktopPet-2.2.0-macOS-Source.zip</code> 解压并双击 <code>start_macos.command</code> 即可运行（或执行 <code>bash tools/build_macos.sh</code> 生成 <code>.app</code> / <code>.dmg</code>）；<br /><strong>iPhone / iPad (iOS)：</strong>用 Safari 打开本网站 → 底部「分享」→「添加到主屏幕」，无需越狱即可全屏独立使用！",
     "step1.warnTitle": "⚠️ 常见注意事项：",
     "step1.warnBody":
       "Windows 请务必<strong>完整解压整个压缩包</strong>后再运行；Mac mini 首次打开若遇“无法验证开发者”，在「系统设置 → 隐私与安全性」点「仍要打开」或执行 <code>xattr -cr /Applications/SiDesktopPet.app</code>。",
@@ -280,7 +280,7 @@ const I18N = {
       "完全可以！Windows 便携版已经把所有运行环境都打包好了，下载 ZIP 后完整解压，双击 Si-DesktopPet.exe 就能直接运行，不需要安装 Python 或任何命令行工具。",
     "faq.q2": "打 Apex、彩虹六号等游戏时小祀会突然出声干扰听脚步吗？",
     "faq.a2":
-      "不会！v2.1.2 内置实时音频端点与本地游戏进程检测：仅在接入耳机且未运行 Apex、彩虹六号、CS2、瓦罗兰特、永劫无间等游戏时自动发声；一旦打开游戏或拔下耳机，会立即自动静音并切换为纯文本显示。",
+      "不会！v2.2.0 内置实时音频端点与本地游戏进程检测：仅在接入耳机且未运行 Apex、彩虹六号、CS2、瓦罗兰特、永劫无间等游戏时自动发声；一旦打开游戏或拔下耳机，会立即自动静音并切换为纯文本显示。",
     "faq.q3": "下载打开时 Windows 提示「已保护你的电脑」，是病毒吗？",
     "faq.a3":
       "不是病毒。由于个人开源项目没有购买昂贵的商业代码签名证书，Windows SmartScreen 会对新打包的 EXE 弹出提醒。点击「更多信息」→「仍要运行」即可，你也可以核对上方提供的 SHA-256 校验值或直接查看 GitHub 开源代码。",
@@ -328,7 +328,7 @@ const I18N = {
   },
 
   en: {
-    pageTitle: "Si Companion (si_accompany v2.1.2) — Desktop Pet & Live Sync",
+    pageTitle: "Si Companion (si_accompany v2.2.0) — Desktop Pet & Live Sync",
     langButton: "中文",
     "brand.name": "Si Companion",
     "nav.intro": "About",
@@ -339,11 +339,11 @@ const I18N = {
     "nav.faq": "FAQ",
     "nav.feedback": "Feedback",
 
-    "hero.badge": "Windows / Mac mini / iOS Multi-Platform · v2.1.2 Released",
+    "hero.badge": "Windows / Mac mini / iOS Multi-Platform · v2.2.0 Released",
     "hero.title": "Si · Your Companion on Desktop & iOS",
     "hero.subtitle":
-      "Supports Windows portable ZIP, Mac mini (Apple Silicon / Intel) native app, and iPhone/iPad standalone PWA + SwiftUI companion. v2.1.2 refines 3D contrapposto art, Soul Engine V1.2 persona, and smart headphone/game-aware TTS with Foley SFX.",
-    "hero.ctaDownload": "Get All Platforms (v2.1.2)",
+      "Supports Windows portable ZIP, Mac mini (Apple Silicon / Intel) native app, and iPhone/iPad standalone PWA + SwiftUI companion. v2.2.0 refines 3D contrapposto art, Soul Engine V1.2 persona, and smart headphone/game-aware TTS with Foley SFX.",
+    "hero.ctaDownload": "Get All Platforms (v2.2.0)",
     "hero.ctaSync": "Live Sync & iOS Companion",
     "hero.pill1": "✓ Windows / Mac mini / iOS Ready",
     "hero.pill2": "✓ Headphone & Game-Aware TTS",
@@ -362,13 +362,13 @@ const I18N = {
     "mood.sleepy": "Nap",
 
     "intro.kicker": "INTRODUCTION",
-    "intro.title": "What is si_accompany (Si Companion v2.1.2)?",
+    "intro.title": "What is si_accompany (Si Companion v2.2.0)?",
     "intro.desc":
       "Si Companion (si_accompany) is an unofficial open-source fan-made desktop pet featuring Si from Arknights: Endfield, combining calm offline companionship with Soul Engine V1.2 AI chat, smart Foley TTS, and cross-device sync.",
 
     "feat1.title": "3D Anti-Clipping Art Overhaul",
     "feat1.desc":
-      "v2.1.2 eliminates sitting/crouching skirt clipping and ships 5 crisp bust portraits alongside window-top perching and 16-angle eye tracking.",
+      "v2.2.0 eliminates sitting/crouching skirt clipping and ships 5 crisp bust portraits alongside window-top perching and 16-angle eye tracking.",
     "feat2.title": "Smart Headphone TTS & Action SFX",
     "feat2.desc":
       "Outputs voice + text simultaneously when headphones are active and no competitive game (Apex, R6S, CS2, Valorant) is running, complete with onomatopoeia and brush/tea/stamp Foley SFX.",
@@ -411,7 +411,7 @@ const I18N = {
     "sync.emptyJournal": "Our companionship journal starts right here.",
 
     "dl.kicker": "DOWNLOAD",
-    "dl.title": "Download Si Companion (v2.1.2)",
+    "dl.title": "Download Si Companion (v2.2.0)",
     "dl.desc":
       "If you're a beginner, simply download the <strong>Windows Portable ZIP</strong> below—no setup or coding tools required.",
     "dl.recommended": "Recommended for Beginners",
@@ -420,11 +420,11 @@ const I18N = {
       "Unzip and run immediately. Bundles the full runtime, 3D anti-clipping sprites, portraits, smart headphone/game TTS + Foley SFX, and usage guide.",
     "dl.fileLabel": "File: ",
     "dl.sizeLabel": "Size: ",
-    "dl.winBtn": "Download Windows (v2.1.2)",
+    "dl.winBtn": "Download Windows (v2.2.0)",
     "dl.repoBtn": "View GitHub Repository",
     "dl.copy": "Copy",
     "dl.copied": "Copied ✓",
-    "dl.macTitle": "Mac mini / macOS (v2.1.2)",
+    "dl.macTitle": "Mac mini / macOS (v2.2.0)",
     "dl.macDesc":
       "Native Cocoa topmost pet with automatic AppleInterfaceStyle theme detection, system_profiler headphone check, afplay voice/Foley SFX, and LaunchAgents login startup. Unzip and double-click start_macos.command to run, or execute bash tools/build_macos.sh to build .app / .dmg.",
     "dl.macLink": "Download Mac mini Bundle (.zip) →",
@@ -466,7 +466,7 @@ const I18N = {
 
     "step1.title": "Choose Your Platform (Windows / Mac mini / iPhone & iPad)",
     "step1.desc":
-      '<strong>Windows:</strong> Download <code>SiDesktopPet-2.1.2-Windows-x64.zip</code> and Extract All into <code>D:\\SiDesktopPet</code>.<br /><strong>Mac mini (macOS):</strong> Download <code>SiDesktopPet-2.1.2-macOS-Source.zip</code>, unzip, and double-click <code>start_macos.command</code> (or run <code>bash tools/build_macos.sh</code> for a signed <code>.app</code> / <code>.dmg</code>).<br /><strong>iPhone / iPad (iOS):</strong> Open this site in Safari → Share → Add to Home Screen!',
+      '<strong>Windows:</strong> Download <code>SiDesktopPet-2.2.0-Windows-x64.zip</code> and Extract All into <code>D:\\SiDesktopPet</code>.<br /><strong>Mac mini (macOS):</strong> Download <code>SiDesktopPet-2.2.0-macOS-Source.zip</code>, unzip, and double-click <code>start_macos.command</code> (or run <code>bash tools/build_macos.sh</code> for a signed <code>.app</code> / <code>.dmg</code>).<br /><strong>iPhone / iPad (iOS):</strong> Open this site in Safari → Share → Add to Home Screen!',
     "step1.warnTitle": "⚠️ Platform Notes: ",
     "step1.warnBody":
       'Extract the entire ZIP on Windows first; on Mac mini, if Gatekeeper warns about an unidentified developer, open System Settings → Privacy & Security → Open Anyway (or run <code>xattr -cr /Applications/SiDesktopPet.app</code>).',
@@ -531,7 +531,7 @@ const I18N = {
       "Yes! Extract the Windows portable ZIP and double-click Si-DesktopPet.exe—no Python needed.",
     "faq.q2": "Will Si interrupt my audio while playing Apex Legends or Rainbow Six Siege?",
     "faq.a2":
-      "Never! v2.1.2 checks active audio endpoints and local game processes in real time: voice only plays on headphones when no game is running, and mutes immediately if a game starts.",
+      "Never! v2.2.0 checks active audio endpoints and local game processes in real time: voice only plays on headphones when no game is running, and mutes immediately if a game starts.",
     "faq.q3": 'Windows says "Windows protected your PC". Is it safe?',
     "faq.a3":
       'Yes. Click "More info" → "Run anyway", and verify the SHA-256 hash above.',
