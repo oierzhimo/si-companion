@@ -1,54 +1,95 @@
 /* =========================================================
-   小祀 · Si Companion Showcase — Stylesheet
-   Palette inspired by Si: Jade Mint, Ink Obsidian, Warm Amber
-   Supports adaptive Light & Dark themes
+   小祀 · Si Companion — Official Arknights: Endfield UI
+   Aligned directly with endfield.hypergryph.com:
+   - Light (#operator): Pure #FFFFFF airy canvas, #FFF000 architectural slab,
+     #191919 crisp dark CTAs, #F2F1EF soft neutral pills, 4-stop iridescent
+     spectrum hairline (#FF2EC4 -> #FFE600 -> #00E5FF -> #48D2A0), 4px micro-radius.
+   - Dark (#lore DIJIANG): Deep obsidian #0F1218 canvas, #1A1E26 surfaces,
+     #FFF000 / #CBFF40 accents, subtle translucent borders & radial HUD accents.
    ========================================================= */
 
+@font-face {
+  font-family: "Saira";
+  src: url("./assets/fonts/Saira.ttf") format("truetype");
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
+  font-display: swap;
+}
+
 :root {
-  --bg: #f6faf7;
-  --bg-alt: #edf4ef;
-  --surface: #ffffff;
-  --surface-elevated: #ffffff;
-  --border: #d9e5dc;
-  --text: #18231d;
-  --text-muted: #4f6357;
-  --accent: #2e9e68;
-  --accent-hover: #248456;
-  --accent-soft: rgba(46, 158, 104, 0.12);
-  --amber: #c9961a;
-  --amber-soft: rgba(201, 150, 26, 0.12);
-  --info-soft: rgba(59, 130, 246, 0.1);
-  --info-border: rgba(59, 130, 246, 0.3);
-  --warn-soft: rgba(234, 179, 8, 0.12);
-  --warn-border: rgba(202, 138, 4, 0.35);
-  --shadow-sm: 0 2px 10px rgba(24, 35, 29, 0.05);
-  --shadow-md: 0 12px 32px rgba(24, 35, 29, 0.08);
-  --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 24px;
-  --font-sans: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --ef-paper: #ffffff;
+  --ef-panel: #ffffff;
+  --ef-ink: #191919;
+  --ef-ink-2: #787878;
+  --ef-rule: #eeeeee;
+  --ef-border-strong: #d4d8dd;
+  --ef-chip: #f2f1ef;
+  --ef-signal: #fff000;
+  --ef-on-signal: #191919;
+  --ef-cryo: #4bc7e6;
+  --ef-spectrum: linear-gradient(90deg, #ff2ec4 0%, #ffe600 34%, #00e5ff 68%, #48d2a0 100%);
+  --ef-contour: rgba(25, 25, 25, 0.06);
+
+  --bg: var(--ef-paper);
+  --bg-alt: var(--ef-chip);
+  --surface: var(--ef-panel);
+  --surface-elevated: #f9f9f9;
+  --border: var(--ef-rule);
+  --text: #262626;
+  --text-muted: var(--ef-ink-2);
+  --accent: var(--ef-ink);
+  --accent-hover: #2e2e2e;
+  --accent-soft: var(--ef-chip);
+  --amber: var(--ef-signal);
+  --amber-soft: rgba(255, 240, 0, 0.22);
+  --jade: var(--ef-cryo);
+  --jade-soft: rgba(75, 199, 230, 0.16);
+  --info-soft: #f5f6fa;
+  --info-border: #d4d8dd;
+  --warn-soft: #fcfbf9;
+  --warn-border: #d4d8dd;
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 12px 28px rgba(0, 0, 0, 0.08);
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --font-sans: "PingFang SC", "Microsoft YaHei UI", "Saira", "Noto Sans SC", sans-serif;
+  --font-mono: "Saira", "Cascadia Code", Consolas, monospace;
 }
 
 [data-theme="dark"] {
-  --bg: #0f1613;
-  --bg-alt: #141e19;
-  --surface: #19251f;
-  --surface-elevated: #203028;
-  --border: #2a3d33;
-  --text: #eef6f1;
-  --text-muted: #9eb5a7;
-  --accent: #52c98e;
-  --accent-hover: #67d89f;
-  --accent-soft: rgba(82, 201, 142, 0.14);
-  --amber: #ecc24c;
-  --amber-soft: rgba(236, 194, 76, 0.14);
-  --info-soft: rgba(96, 165, 250, 0.12);
-  --info-border: rgba(96, 165, 250, 0.3);
-  --warn-soft: rgba(250, 204, 21, 0.12);
-  --warn-border: rgba(250, 204, 21, 0.32);
-  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.4);
+  --ef-paper: #0f1218;
+  --ef-panel: #1a1e26;
+  --ef-ink: #ffffff;
+  --ef-ink-2: #9ba3af;
+  --ef-rule: rgba(255, 255, 255, 0.10);
+  --ef-border-strong: rgba(255, 255, 255, 0.22);
+  --ef-chip: #242933;
+  --ef-signal: #fff000;
+  --ef-on-signal: #14161a;
+  --ef-cryo: #4bc7e6;
+  --ef-contour: rgba(255, 255, 255, 0.06);
+
+  --bg: var(--ef-paper);
+  --bg-alt: var(--ef-chip);
+  --surface: var(--ef-panel);
+  --surface-elevated: #222732;
+  --border: var(--ef-rule);
+  --text: #f2f4f8;
+  --text-muted: var(--ef-ink-2);
+  --accent: var(--ef-signal);
+  --accent-hover: #ffea42;
+  --accent-soft: rgba(255, 240, 0, 0.14);
+  --amber: var(--ef-signal);
+  --amber-soft: rgba(255, 240, 0, 0.16);
+  --jade: var(--ef-cryo);
+  --jade-soft: rgba(75, 199, 230, 0.16);
+  --info-soft: #1a1e26;
+  --info-border: rgba(255, 255, 255, 0.14);
+  --warn-soft: #1a1e26;
+  --warn-border: rgba(255, 240, 0, 0.35);
+  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.50);
 }
 
 *,
@@ -1596,4 +1637,237 @@ code {
   margin-top: 1.25rem;
   display: flex;
   justify-content: flex-end;
+}
+
+
+/* =========================================================
+   Official endfield.hypergryph.com Visual Overrides
+   ========================================================= */
+body {
+  background-color: var(--ef-paper);
+  background-image: none;
+  position: relative;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--ef-contour);
+  -webkit-mask:
+    url("./assets/contour-a.svg") right -8rem top -6rem / 48rem auto no-repeat,
+    url("./assets/contour-b.svg") left -6rem bottom -12rem / 38rem auto no-repeat;
+  mask:
+    url("./assets/contour-a.svg") right -8rem top -6rem / 48rem auto no-repeat,
+    url("./assets/contour-b.svg") left -6rem bottom -12rem / 38rem auto no-repeat;
+}
+
+.hero-glow {
+  display: none !important;
+}
+
+/* Official clean pure-white top bar (Dark: #14171D) + subtle bottom hairline */
+.navbar {
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(12px) !important;
+  border-bottom: 1px solid var(--ef-rule) !important;
+  position: sticky;
+  top: 0;
+}
+[data-theme="dark"] .navbar {
+  background: rgba(20, 23, 29, 0.94) !important;
+}
+.navbar .brand,
+.navbar .brand-text {
+  color: var(--ef-ink) !important;
+}
+.navbar .brand-icon {
+  border-radius: 4px !important;
+}
+.navbar .brand-tag {
+  background: var(--ef-signal) !important;
+  color: #191919 !important;
+  border-radius: 3px !important;
+  padding: 0.1rem 0.5rem !important;
+  font-family: "Saira", sans-serif;
+  font-weight: 800;
+}
+.navbar .nav-links a {
+  color: var(--ef-ink-2) !important;
+  border-radius: 4px !important;
+  font-weight: 500;
+}
+.navbar .nav-links a:hover,
+.navbar .nav-links a.active {
+  background: var(--ef-chip) !important;
+  color: var(--ef-ink) !important;
+  font-weight: 700;
+}
+.navbar .pill-btn,
+.navbar .icon-btn {
+  background: var(--ef-chip) !important;
+  color: var(--ef-ink) !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+}
+.navbar .pill-btn:hover,
+.navbar .icon-btn:hover {
+  background: var(--ef-signal) !important;
+  color: #191919 !important;
+}
+
+/* Clean official micro-rounded geometry (3-4px cards/buttons, pill chips) */
+.btn-primary {
+  background: var(--ef-ink) !important;
+  color: var(--ef-paper) !important;
+  border: 1px solid var(--ef-ink) !important;
+  border-radius: 4px !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+[data-theme="dark"] .btn-primary {
+  background: var(--ef-signal) !important;
+  color: #14161a !important;
+  border-color: var(--ef-signal) !important;
+}
+.btn-primary:hover {
+  background: var(--ef-signal) !important;
+  border-color: var(--ef-signal) !important;
+  color: #191919 !important;
+}
+
+.btn-secondary,
+.mood-btn,
+.tab-btn,
+.stage-mode-btn,
+.copy-mini-btn {
+  background: var(--ef-chip) !important;
+  color: var(--ef-ink) !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+}
+.btn-secondary:hover,
+.mood-btn:hover,
+.mood-btn.active,
+.tab-btn:hover,
+.tab-btn.active,
+.stage-mode-btn:hover,
+.copy-mini-btn:hover {
+  background: var(--ef-ink) !important;
+  color: var(--ef-paper) !important;
+}
+[data-theme="dark"] .mood-btn.active,
+[data-theme="dark"] .tab-btn.active {
+  background: var(--ef-signal) !important;
+  color: #14161a !important;
+}
+
+.eyebrow {
+  background: var(--ef-chip) !important;
+  border: 0 !important;
+  border-radius: 100em !important;
+  padding: 0.25rem 0.85rem !important;
+  color: var(--ef-ink) !important;
+  font-family: "Saira", "Microsoft YaHei UI", sans-serif;
+  font-weight: 600;
+}
+.eyebrow .dot {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50% !important;
+  background: var(--ef-cryo) !important;
+  box-shadow: none !important;
+}
+
+.badge,
+.trust-pills li {
+  background: var(--ef-chip) !important;
+  color: var(--ef-ink) !important;
+  border: 0 !important;
+  border-radius: 3px !important;
+}
+.badge-primary {
+  background: var(--ef-signal) !important;
+  color: #191919 !important;
+  font-weight: 700;
+}
+
+/* Official Hero Mascot Stage: full-bleed #FFF000 architectural slab behind Si */
+.mascot-card {
+  position: relative;
+  background: var(--ef-panel) !important;
+  border: 1px solid var(--ef-rule) !important;
+  border-radius: 4px !important;
+  box-shadow: var(--shadow-md) !important;
+  overflow: hidden;
+}
+.mascot-stage {
+  background: linear-gradient(90deg, transparent 0 24%, #fff000 24% 82%, transparent 82%) !important;
+}
+[data-theme="dark"] .mascot-stage {
+  background: radial-gradient(circle at 52% 48%, rgba(75, 199, 230, 0.16), rgba(15, 18, 24, 0.0) 62%) !important;
+}
+.mascot-header {
+  background: var(--ef-panel) !important;
+  color: var(--ef-ink) !important;
+  border-bottom: 1px solid var(--ef-rule) !important;
+}
+.speech-bubble {
+  background: var(--ef-panel) !important;
+  color: var(--ef-ink) !important;
+  border: 1px solid var(--ef-border-strong) !important;
+  border-top: 2.5px solid transparent !important;
+  border-image: var(--ef-spectrum) 1 0 0 0 !important;
+  border-radius: 4px !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+/* Clean airy cards with subtle 1px hairline */
+.feature-card,
+.download-hero-card,
+.platform-card,
+.step-card,
+.sync-board,
+.faq-item {
+  background: var(--ef-panel) !important;
+  border: 1px solid var(--ef-rule) !important;
+  border-radius: 4px !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+.download-hero-card {
+  border-top: 3px solid var(--ef-signal) !important;
+}
+.step-num {
+  background: var(--ef-ink) !important;
+  color: var(--ef-paper) !important;
+  border-radius: 4px !important;
+  font-family: "Saira", sans-serif;
+}
+[data-theme="dark"] .step-num {
+  background: var(--ef-signal) !important;
+  color: #14161a !important;
+}
+
+/* Section heading with official 4-stop iridescent spectrum rule */
+.section-head .section-kicker {
+  font-family: "Saira", sans-serif;
+  letter-spacing: 0.12em;
+  color: var(--ef-ink-2) !important;
+}
+.section-head h2 {
+  padding-bottom: 0.55rem;
+  border-bottom: 2px solid transparent;
+  border-image: var(--ef-spectrum) 0 0 1 0;
+}
+
+.callout-warn,
+.callout-info {
+  background: var(--ef-panel) !important;
+  color: var(--ef-ink) !important;
+  border: 1px solid var(--ef-border-strong) !important;
+  border-left: 4px solid var(--ef-signal) !important;
+  border-radius: 4px !important;
 }
