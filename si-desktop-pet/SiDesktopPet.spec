@@ -12,9 +12,14 @@ runtime_assets=[
 ]
 if (root/'assets/portraits').is_dir():
     runtime_assets.append((str(root/'assets/portraits'),'assets/portraits'))
+if (root/'assets/fonts').is_dir():
+    runtime_assets.append((str(root/'assets/fonts'),'assets/fonts'))
+for svg_name in ('contour-a.svg','contour-b.svg'):
+    if (root/'assets'/svg_name).is_file():
+        runtime_assets.append((str(root/'assets'/svg_name),'assets'))
 a=Analysis([str(root/'main.py')],pathex=[str(root/'src')],binaries=[],
     datas=runtime_assets+[(str(root/'licenses'),'licenses')]+ssl_data,
-    hiddenimports=['PySide6.QtNetwork'],hookspath=[],hooksconfig={},runtime_hooks=[],
+    hiddenimports=['PySide6.QtNetwork','PySide6.QtSvg'],hookspath=[],hooksconfig={},runtime_hooks=[],
     excludes=['tkinter','PySide6.QtQml','PySide6.QtQuick','PySide6.QtDesigner','PySide6.QtHelp','unittest'],noarchive=False)
 # Qt uses Windows' unversioned ICU API. The host build environment also has a
 # different ICU with version-suffixed exports on PATH. Never redistribute it or

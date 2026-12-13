@@ -64,16 +64,20 @@ class Sprites:
         fallback=root/'neutral.png'
         return fallback if fallback.is_file() else None
 
-    def portrait(self,mood='neutral',size=48):
-        key=(mood,int(size))
+    def portrait(self,mood='neutral',size=48,dpr=1.0):
+        dpr_f=max(1.0,float(dpr))
+        key=(mood,int(size),round(dpr_f,2))
         if key in self.portrait_cache:
             self.portrait_cache.move_to_end(key)
             return self.portrait_cache[key]
+        px_size=max(1,round(size*dpr_f))
         path=self.portrait_path(mood)
         if path is not None:
-            pix=QPixmap(str(path)).scaled(size,size,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
+            pix=QPixmap(str(path)).scaled(px_size,px_size,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
         else:
-            pix=self.pixmap('idle',0,1).copy(45,35,100,115).scaled(size,size,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
+            pix=self.pixmap('idle',0,1).copy(45,35,100,115).scaled(px_size,px_size,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation)
+        if dpr_f>1.0:
+            pix.setDevicePixelRatio(dpr_f)
         return self.remember(self.portrait_cache,key,pix,16)
 
     def icon(self):

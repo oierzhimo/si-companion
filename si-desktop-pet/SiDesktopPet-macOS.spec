@@ -12,13 +12,18 @@ runtime_assets = [
 ]
 if (root / 'assets/portraits').is_dir():
     runtime_assets.append((str(root / 'assets/portraits'), 'assets/portraits'))
+if (root / 'assets/fonts').is_dir():
+    runtime_assets.append((str(root / 'assets/fonts'), 'assets/fonts'))
+for svg_name in ('contour-a.svg', 'contour-b.svg'):
+    if (root / 'assets' / svg_name).is_file():
+        runtime_assets.append((str(root / 'assets' / svg_name), 'assets'))
 
 a = Analysis(
     [str(root / 'main.py')],
     pathex=[str(root / 'src')],
     binaries=[],
     datas=runtime_assets + [(str(root / 'licenses'), 'licenses')] + ssl_data,
-    hiddenimports=['PySide6.QtNetwork'],
+    hiddenimports=['PySide6.QtNetwork', 'PySide6.QtSvg'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -61,8 +66,8 @@ app = BUNDLE(
     info_plist={
         'CFBundleDisplayName': '小祀 · Si Companion',
         'CFBundleName': 'SiDesktopPet',
-        'CFBundleShortVersionString': '2.1.2',
-        'CFBundleVersion': '2.1.2',
+        'CFBundleShortVersionString': '2.3.0',
+        'CFBundleVersion': '2.3.0',
         'LSMinimumSystemVersion': '13.0',
         'NSHighResolutionCapable': True,
         'NSLocalNetworkUsageDescription': '小祀需要局域网权限以在同一 Wi-Fi 下与手机或 Windows 端同步陪伴记录与对话。',

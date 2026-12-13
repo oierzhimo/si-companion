@@ -22,9 +22,9 @@ class Bubble(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         if native.MACOS:
             self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow,True)
-        self.avatar=QLabel(self);self.avatar.setFixedSize(32,32);self.avatar.hide()
+        self.avatar=QLabel(self);self.avatar.setFixedSize(40,40);self.avatar.hide()
         self.text=QLabel(self);self.text.setWordWrap(True)
-        self.text.setStyleSheet('color:#f4f2ea;background:transparent;font:13px "PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Segoe UI";')
+        self.text.setStyleSheet('color:#161616;background:transparent;font:13px "PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Segoe UI";')
         self.resize(324,104)
         self._fade=1.0;self._base_opacity=1.0
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.timeout.connect(self.hide)
@@ -50,34 +50,46 @@ class Bubble(QWidget):
         return 'neutral'
     def speak(self,text,pet):
         from .speech_sfx import clean_bubble_text
+        self.text.setStyleSheet('color:#f2f4f8;background:transparent;font:13px "PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Segoe UI";')
         display_text=clean_bubble_text(text) or text
         mood=self._mood_for(pet,display_text)
-        pix=pet.ctrl.sprites.portrait(mood,32) if hasattr(pet.ctrl.sprites,'portrait') else None
+        dpr=max(1.0,float(self.devicePixelRatioF()))
+        pix=pet.ctrl.sprites.portrait(mood,40,dpr) if hasattr(pet.ctrl.sprites,'portrait') else None
         has_av=pix is not None and not pix.isNull()
         if has_av:
-            self.avatar.setPixmap(pix);self.avatar.move(14,14);self.avatar.show()
-            tx,tw=54,252
+            self.avatar.setPixmap(pix);self.avatar.move(14,12);self.avatar.show()
+            tx,tw=62,248
         else:
             self.avatar.hide();tx,tw=20,270
         self.text.setText(display_text);self.text.setFixedWidth(tw);self.text.adjustSize()
-        body_h=max(48 if has_av else 36,self.text.height()+28)
+        body_h=max(62 if has_av else 36,self.text.height()+28)
         self.resize(tx+tw+18,body_h+10)
-        self.text.move(tx,14 if not has_av or self.text.height()>24 else 20)
+        self.text.move(tx,14 if not has_av or self.text.height()>24 else 22)
         self._fade=0.50;self._base_opacity=pet.windowOpacity()
         super().setWindowOpacity(self._base_opacity*self._fade)
         self.follow(pet);self.show();self.raise_();self.timer.start(4800)
         self._fade_timer.start(22)
     def paintEvent(self,event):
+        from .theme import theme_colors
+        c=theme_colors()
         p=QPainter(self);p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        body=QRectF(2,2,self.width()-4,self.height()-11)
-        p.setPen(QPen(QColor('#c4a052'),1.5));p.setBrush(QColor('#1d312a'))
-        p.drawRoundedRect(body,15,15)
-        cx=self.width()/2.0
-        tail=QPolygonF([QPointF_safe(cx-7,body.bottom()-0.5),QPointF_safe(cx,self.height()-2.0),QPointF_safe(cx+7,body.bottom()-0.5)])
-        p.setPen(Qt.PenStyle.NoPen);p.drawPolygon(tail)
-        p.setPen(QPen(QColor('#c4a052'),1.5))
-        p.drawLine(QPointF_safe(cx-7,body.bottom()),QPointF_safe(cx,self.height()-2.0))
-        p.drawLine(QPointF_safe(cx+7,body.bottom()),QPointF_safe(cx,self.height()-2.0))
+        w,h=float(self.width()),float(self.height())
+        bh=h-9.0
+        # Authentic in-game Endfield HUD notification card:
+        # Frosted dark charcoal glass plate, 1px subtle light rim, 3px left #FFDE00 yellow bar,
+        # and signature 45-deg orange diamond pip at top-right!
+        body=QRectF(1.0,1.0,w-2.0,bh-1.0)
+        p.setPen(QPen(QColor(255,255,255,64),1.0));p.setBrush(QColor(34,37,42,240))
+        p.drawRoundedRect(body,4.0,4.0)
+        # Left Industrial Yellow vertical indicator bar (no unread dot on message itself)
+        p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor(c['gold_accent']))
+        p.drawRect(QRectF(2.0,10.0,3.0,bh-20.0))
+        cx=w/2.0
+        tail=QPolygonF([QPointF_safe(cx-6,bh-0.5),QPointF_safe(cx,h-1.0),QPointF_safe(cx+6,bh-0.5)])
+        p.setBrush(QColor(34,37,42,240));p.drawPolygon(tail)
+        p.setPen(QPen(QColor(255,255,255,64),1.0))
+        p.drawLine(QPointF_safe(cx-6,bh),QPointF_safe(cx,h-1.0))
+        p.drawLine(QPointF_safe(cx+6,bh),QPointF_safe(cx,h-1.0))
     def follow(self,pet):
         screen=QApplication.screenAt(pet.geometry().center()) or QApplication.primaryScreen()
         g=screen.availableGeometry()

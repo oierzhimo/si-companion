@@ -54,10 +54,10 @@ def render_transcript_html(turns: list[dict], portrait_mood: str = 'neutral') ->
             f'<table width="100%" cellspacing="0" cellpadding="0" style="margin:6px 0 4px 0;">'
             f'<tr><td width="16%"></td>'
             f'<td width="84%" align="right">'
-            f'<table cellspacing="0" cellpadding="9" style="background:{c["bubble_user_bg"]};'
-            f'border:1px solid {c["border_soft"]};border-radius:10px;">'
-            f'<tr><td style="color:{c["bubble_user_text"]};text-align:left;">'
-            f'<span style="color:{c["muted_text"]};font-weight:600;">管理员：</span>{user_html}'
+            f'<table cellspacing="0" cellpadding="9" style="background:#393b3f;'
+            f'border:1px solid #52565e;border-radius:4px;">'
+            f'<tr><td style="color:#f0f2f5;text-align:left;">'
+            f'<span style="color:#b4bac4;font-weight:700;">管理员：</span>{user_html}'
             f'</td></tr></table></td></tr></table>'
         )
 
@@ -71,10 +71,10 @@ def render_transcript_html(turns: list[dict], portrait_mood: str = 'neutral') ->
             f'<table width="100%" cellspacing="0" cellpadding="0" style="margin:4px 0 10px 0;">'
             f'<tr>{avatar_cell}'
             f'<td valign="top">'
-            f'<table cellspacing="0" cellpadding="9" style="background:{c["bubble_pet_bg"]};'
-            f'border:1px solid {c["bubble_pet_border"]};border-radius:10px;">'
-            f'<tr><td style="color:{c["bubble_pet_text"]};">'
-            f'<span style="color:{c["gold_accent"]};font-weight:600;">祀：</span>{asst_html}'
+            f'<table cellspacing="0" cellpadding="9" style="background:#2b2e34;'
+            f'border:1px solid #484d56;border-left:3px solid {c["gold_accent"]};border-radius:4px;">'
+            f'<tr><td style="color:#f2f4f8;">'
+            f'<span style="background:{c["gold_accent"]};color:#191919;font-weight:700;padding:0 5px;">祀：</span>{asst_html}'
             f'</td></tr></table></td><td width="12%"></td></tr></table>'
         )
     parts.append('</div>')
