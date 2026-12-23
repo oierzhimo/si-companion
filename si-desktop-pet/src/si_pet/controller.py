@@ -1,11 +1,25 @@
+from collections import deque
 import datetime
 import math
 import random
+import threading
 import time
-from PySide6.QtCore import QObject, Signal, QPoint
+from PySide6.QtCore import QObject, Signal, QPoint, Qt
 from PySide6.QtGui import QCursor, QGuiApplication
 from .physics import Physics, Platform
-from .companion import Companion, CONTACT_OPTIONS
+from .bond import (
+    SNACKS,
+    bond_progress,
+    bond_stage_for,
+    current_inner_activity as bond_inner_activity,
+    milestone_line,
+    pick_snack_reaction,
+    tick_vitality,
+    update_daily_presence,
+)
+from .companion import Companion, CONTACT_OPTIONS, format_nickname
+from .context_sense import ContextCompanion
+from .interactions import TouchInteractionTracker
 from .storage import MOVE_FREQUENCIES
 from . import native
 
@@ -29,11 +43,14 @@ class Controller(QObject):
     voice_speech=Signal(str)
     contact_reply=Signal(str)
     focus_done=Signal()
+    proactive_ready=Signal(str,str)
 
     def __init__(self,store,sprites):
         super().__init__()
         self.store=store;self.sprites=sprites;self.physics=Physics(gravity=store['gravity'])
         self.companion=Companion()
+        self.context_companion=ContextCompanion()
+        self.interactions=TouchInteractionTracker()
         self.state='idle';self.state_started=time.monotonic();self.override_until=0
         self.decision_at=time.monotonic()+3;self.direction=1;self.action='idle'
         self.sleeping=False;self.focus_end=None;self.focus_duration=None;self.last_feed=0;self.last_pat=0
@@ -46,6 +63,24 @@ class Controller(QObject):
         self.idle_clip=None;self.idle_until=0;self.idle_last=None
         self._gaze_idx=None;self._gaze_angle=None
         self._stuck_walk_time=0.0
+        self.speaking_level=0.0
+        self.last_interaction_at=time.monotonic()
+        self.last_proactive_utterance=''
+        self.last_proactive_at=0.0
+        self.recent_desktop_event=''
+        self.is_thinking=False
+        self.fx_events=deque(maxlen=16)
+        self._last_vitality_tick=time.monotonic()
+        self._startup_absence_hours=0.0
+        self._startup_first_meet=False
+        self._last_chat_reward_at=0.0
+        self._idle_check_at=0.0
+        self._was_afk=False
+        self._afk_greet_cooldown_until=0.0
+        self._flow_deferrals=0
+        self._proactive_ai_inflight=False
+        self.proactive_ready.connect(self._apply_proactive_result,Qt.ConnectionType.QueuedConnection)
+        self.record_session_presence()
         self.keys=set();self.last_save=time.monotonic();self.started=time.monotonic()
         self.scenes=list(QGuiApplication.screens())
         self.refresh_platforms()
@@ -56,6 +91,141 @@ class Controller(QObject):
             if not any(s.geometry().adjusted(-100,-100,100,100).contains(round(b.x),round(b.y)) for s in self.scenes):raise ValueError()
         except (TypeError,ValueError):b.x=screen.right()-240;b.y=screen.bottom()-120
         self.clamp_recovery()
+
+    def effective_nickname(self):
+        return str(self.store.get('user_nickname','') or '').strip() or '管理员'
+
+    def bond_level(self):
+        return bond_stage_for(self.store.get('affinity',0)).level
+
+    def current_inner_activity(self,now_dt=None):
+        return bond_inner_activity(
+            dt=now_dt,
+            energy=float(self.store.get('energy',88.0) or 88.0),
+            mood=float(self.store.get('mood',85.0) or 85.0),
+            state=self.state,
+        )
+
+    def record_session_presence(self,now_dt=None):
+        absence_hours,is_first_meet=update_daily_presence(self.store,now_dt=now_dt)
+        self._startup_absence_hours=absence_hours
+        self._startup_first_meet=is_first_meet
+        cur_lvl=self.bond_level()
+        if int(self.store.get('unlocked_bond_level',1) or 1)<cur_lvl:
+            self.store['unlocked_bond_level']=cur_lvl
+        return absence_hours,is_first_meet
+
+    def _check_bond_milestone(self):
+        stage=bond_stage_for(self.store.get('affinity',0))
+        unlocked=int(self.store.get('unlocked_bond_level',1) or 1)
+        if stage.level>unlocked:
+            self.store['unlocked_bond_level']=stage.level
+            msg=milestone_line(stage.level,self.effective_nickname())
+            self.fx_events.append(('milestone',stage.level))
+            self.store.log(f'羁绊迈入 Lv.{stage.level}「{stage.name}」')
+            self.recent_desktop_event=f'羁绊升级至 Lv.{stage.level}「{stage.name}」'
+            self.last_proactive_utterance=msg
+            self.last_proactive_at=time.monotonic()
+            self.say(msg,True)
+            return stage
+        return None
+
+    def set_user_nickname(self,nickname):
+        clean=str(nickname or '').strip()[:20]
+        if clean=='管理员':clean=''
+        if self.store.get('user_nickname','')!=clean:
+            self.store['user_nickname']=clean
+            self.store.save()
+            self.changed.emit()
+
+    def _apply_proactive_result(self,line,pose):
+        self._proactive_ai_inflight=False
+        if not line or self.focus_end or self.store['quiet_mode'] or self.hidden or self.presentation_suppressed:
+            return
+        if pose in ('wave','sit','review','special','sleep'):
+            self.perform(pose,announce=False,log_event=False)
+        self.last_proactive_utterance=line
+        self.last_proactive_at=time.monotonic()
+        self.say(line)
+
+    def on_chat_turn_completed(self,user_text,reply_text='',mood=None):
+        now=time.monotonic()
+        self.last_interaction_at=now
+        self.recent_desktop_event='刚和对方聊了几句'
+        try:
+            from .memory import classify_user_emotion, extract_nickname_from_text
+            nick=extract_nickname_from_text(user_text)
+            if nick:
+                self.set_user_nickname(nick)
+            emo=classify_user_emotion(user_text)
+        except Exception:
+            emo='neutral'
+        if emo=='tired_sad':
+            self.recent_desktop_event='刚安抚过有些疲惫的对方'
+        elif emo=='happy_proud':
+            self.recent_desktop_event='刚一起分享了一件开心事'
+            self.fx_events.append(('petals',6))
+        if now-self._last_chat_reward_at>=45.0:
+            self._last_chat_reward_at=now
+            if self.store.sync_ledger is None:
+                self.store['affinity']=float(self.store.get('affinity',0) or 0)+1
+            mood_boost=4.0 if emo=='happy_proud' else 2.0
+            self.store['mood']=min(100.0,float(self.store.get('mood',85.0) or 85.0)+mood_boost)
+            self._check_bond_milestone()
+            self.changed.emit()
+
+    def apply_stroke_reaction(self,reaction):
+        if reaction is None:return None
+        now=time.monotonic()
+        self.last_interaction_at=now
+        if self.store.sync_ledger is not None:
+            self.store.record_sync('pat')
+        else:
+            self.store['pats']+=1
+            self.store['affinity']+=reaction.affinity_delta
+        self.store['mood']=min(100,self.store['mood']+reaction.mood_delta)
+        pose=reaction.pose if reaction.pose in ('wave','special','review','sit','idle','failed') else 'sit'
+        self.perform(pose,announce=False)
+        self.fx_events.append(('petals',6))
+        self.recent_desktop_event='被温柔地顺毛摸头'
+        line=format_nickname(reaction.line,self.effective_nickname())
+        self.say(line,True)
+        self._check_bond_milestone()
+        self.changed.emit()
+        return line
+
+    def startup_greeting(self,now_dt=None):
+        if self.store.get('quiet_mode',False) or self.hidden or self.presentation_suppressed or self.focus_end:
+            return None
+        dt=now_dt or datetime.datetime.now()
+        if self._startup_first_meet:
+            kind='first_meet'
+        elif self._startup_absence_hours>=48.0:
+            kind='long_absence'
+        elif 0.0<self._startup_absence_hours<3.5:
+            kind='short_return'
+        elif dt.hour>=23 or dt.hour<5:
+            kind='late_night'
+        elif 5<=dt.hour<12:
+            kind='morning'
+        elif 12<=dt.hour<18:
+            kind='afternoon'
+        else:
+            kind='evening'
+        streak=int(self.store.get('companion_streak_days',1) or 1)
+        line=self.companion.choose_greeting(
+            kind,
+            nickname=self.effective_nickname(),
+            streak_days=streak,
+            absence_hours=self._startup_absence_hours,
+        )
+        self.last_proactive_utterance=line
+        self.last_proactive_at=time.monotonic()
+        self.recent_desktop_event='刚上线互相打了招呼'
+        self.fx_events.append(('petals',5))
+        self.perform('wave',announce=False,log_event=False)
+        self.say(line,True)
+        return line
 
     def set_state(self,state):
         if state not in self.sprites.frames:state='idle'
@@ -96,6 +266,27 @@ class Controller(QObject):
         if lo_y>hi_y:lo_y=hi_y=(g.top()+g.bottom())/2
         b.x=max(lo_x,min(hi_x,b.x))
         b.y=max(lo_y,min(hi_y,b.y))
+
+    def clamp_for_scale(self):
+        b=self.physics.body
+        if not self.scenes:return
+        screen=min(self.scenes,key=lambda s:(s.availableGeometry().center().x()-b.x)**2+(s.availableGeometry().center().y()-b.y)**2)
+        g=screen.availableGeometry()
+        scale=self.store['scale'];half_width=96*scale
+        lo_x,hi_x=g.left()+half_width+8,g.right()-half_width-8
+        if lo_x>hi_x:lo_x=hi_x=(g.left()+g.right())/2
+        b.x=max(lo_x,min(hi_x,b.x))
+        lo_y=g.top()+202*scale+8;floor_y=g.bottom()-self.store['bottom_offset']
+        if b.support:
+            if b.y<lo_y:
+                b.support=None
+                b.y=(g.top()+g.bottom())/2 if lo_y>floor_y else min(lo_y,floor_y)
+            elif b.y>floor_y:
+                b.y=floor_y
+        else:
+            hi_y=floor_y-6*scale
+            if lo_y>hi_y:lo_y=hi_y=(g.top()+g.bottom())/2
+            b.y=max(lo_y,min(hi_y,b.y))
 
     def _walk_margin(self,screen):
         """Keep the whole sprite canvas inside a screen while walking."""
@@ -216,10 +407,10 @@ class Controller(QObject):
         self.override_until=float('inf') if hold else (self.focus_end or time.monotonic()+30)
         self.changed.emit()
 
-    def perform(self,action,announce=True):
+    def perform(self,action,announce=True,log_event=True):
         now=time.monotonic();self.sleeping=False
         self.docked=False;self.quiet_dock=False
-        self.action=action;self.override_until=now+{'sit':18,'sleep':999999,'wave':2,'think':5,'review':5,'special':4,'idle':8}.get(action,5)
+        self.action=action;self.override_until=now+{'sit':18,'sleep':999999,'wave':2.2,'think':5,'review':5,'special':4,'idle':8}.get(action,5)
         self.physics.body.vx=0
         if action=='sleep':self.sleeping=True;self.say('借你桌面一角。醒来再继续。',True) if announce else None
         elif action=='walk':
@@ -232,29 +423,73 @@ class Controller(QObject):
         elif action=='sit' and announce:self.say('坐一会儿。你继续，我看着。',True)
         elif action=='wave' and announce:self.say('找我？这次又有什么新鲜事。',True)
         elif action=='special' and announce:self.say('嗯……这个念头，倒值得留住。',True)
-        self.store.log({'sit':'她在桌边坐下','sleep':'她安静休息','walk':'她开始散步','jump':'她轻轻一跃','wave':'她向你招手','think':'她在思考','review':'她认真端详','special':'她有了一个新主意'}.get(action,'她回到了你身边'))
+        if log_event:
+            self.store.log({'sit':'她在桌边坐下','sleep':'她安静休息','walk':'她开始散步','jump':'她轻轻一跃','wave':'她向你招手','think':'她在思考','review':'她认真端详','special':'她有了一个新主意'}.get(action,'她回到了你身边'))
         self.changed.emit()
 
     def pat(self):
         now=time.monotonic()
         if now-self.last_pat<1:return
-        self.last_pat=now
+        self.last_pat=now;self.last_interaction_at=now
         if self.store.sync_ledger is not None:self.store.record_sync('pat')
         else:self.store['pats']+=1;self.store['affinity']+=1
         self.store['mood']=min(100,self.store['mood']+2)
+        self.fx_events.append(('petals',5))
+        self.recent_desktop_event='被轻轻摸了摸头'
         self.perform('wave',announce=False)
-        self.say(self.companion.choose('pat'),True)
+        self.say(self.companion.choose('pat',nickname=self.effective_nickname(),bond_level=self.bond_level()),True)
+        self._check_bond_milestone()
 
-    def feed(self):
+    def touch_zone(self,zone):
+        """Respond playfully according to which anatomical zone of Si was clicked."""
+        now=time.monotonic()
+        if now-self.last_pat<0.85:return None
+        self.last_pat=now;self.last_interaction_at=now
+        reaction=self.interactions.react_zone(zone,now_mono=now)
+        if self.store.sync_ledger is not None:
+            self.store.record_sync('pat')
+        else:
+            self.store['pats']+=1
+            self.store['affinity']+=reaction.affinity_delta
+        self.store['mood']=min(100,self.store['mood']+reaction.mood_delta)
+        pose=reaction.pose if reaction.pose in ('wave','special','review','sit','idle','failed') else 'wave'
+        self.perform(pose,announce=False)
+        self._last_touch_mood=reaction.mood
+        if zone=='horns':self.fx_events.append(('alert','!'))
+        else:self.fx_events.append(('petals',5))
+        self.recent_desktop_event={'horns':'被碰了碰龙角','head':'被摸了摸头','face':'被戳了戳脸颊','wings_jade':'被碰了碰墨翼与青玉印','tail_hem':'被轻碰了尾巴'}.get(zone,'和对方贴近互动')
+        line=format_nickname(reaction.line,self.effective_nickname())
+        self.say(line,True)
+        self._check_bond_milestone()
+        return reaction
+
+    def feed(self,snack_id=None):
         now=time.monotonic()
         if now-self.last_feed<20:
-            self.say('慢一点，先让我尝完这一口。',True);return
-        self.last_feed=now
+            self.say(format_nickname('慢一点，先让我尝完这一口。',self.effective_nickname()),True);return
+        self.last_feed=now;self.last_interaction_at=now
+        if snack_id is not None:
+            snack,line=pick_snack_reaction(snack_id,nickname=self.effective_nickname())
+            aff_delta=int(snack['affinity'])
+            mood_delta=int(snack['mood'])
+            energy_delta=float(snack['energy'])
+            pose=snack.get('pose','special')
+            log_text=f'你请她尝了{snack["name"]}'
+            self.recent_desktop_event=f'刚尝了对方递来的{snack["name"]}'
+        else:
+            aff_delta=3;mood_delta=8;energy_delta=8.0;pose='special'
+            line=self.companion.choose('feed',nickname=self.effective_nickname(),bond_level=self.bond_level())
+            log_text='你送了她一份点心'
+            self.recent_desktop_event='刚收下对方送的点心'
         if self.store.sync_ledger is not None:self.store.record_sync('snack')
-        else:self.store['snacks']+=1;self.store['affinity']+=3
-        self.store['mood']=min(100,self.store['mood']+8)
-        self.perform('special',announce=False);self.say(self.companion.choose('feed'),True)
-        self.store.log('你送了她一份点心');self.changed.emit()
+        else:self.store['snacks']+=1;self.store['affinity']+=aff_delta
+        self.store['mood']=min(100,self.store['mood']+mood_delta)
+        self.store['energy']=min(100.0,float(self.store.get('energy',88.0) or 88.0)+energy_delta)
+        self.fx_events.append(('petals',6))
+        self.perform(pose,announce=False);self.say(line,True)
+        self.store.log(log_text)
+        self._check_bond_milestone()
+        self.changed.emit()
 
     def contact(self,topic):
         """Reply only to an explicit choice; never infer the user's real activity."""
@@ -365,6 +600,15 @@ class Controller(QObject):
     def update(self,dt):
         now=time.monotonic();b=self.physics.body
         self.physics.gravity=self.store['gravity']
+        if now-self._last_vitality_tick>=10.0:
+            v_dt=now-self._last_vitality_tick
+            self._last_vitality_tick=now
+            tick_vitality(
+                self.store,
+                v_dt,
+                last_interaction_sec=max(0.0,now-self.last_interaction_at),
+                state=self.state,
+            )
         if self.focus_end and now>=self.focus_end:
             self.focus_end=None
             if self.store.sync_ledger is not None:
@@ -372,11 +616,93 @@ class Controller(QObject):
             else:self.store['focus_sessions']+=1;self.store['affinity']+=5
             self.focus_duration=None
             self.override_until=0;self.docked=False;self.quiet_dock=False
-            self.perform('wave',announce=False);self.say(self.companion.choose('focus_done'),True);self.focus_done.emit()
+            self.recent_desktop_event='刚一起完成了一段专注'
+            self.fx_events.append(('petals',7))
+            self.perform('wave',announce=False)
+            self.say(self.companion.choose('focus_done',nickname=self.effective_nickname(),bond_level=self.bond_level()),True)
+            self._check_bond_milestone()
+            self.focus_done.emit()
+        if now>=self._idle_check_at:
+            self._idle_check_at=now+2.0
+            idle_sec=native.user_idle_seconds()
+            if idle_sec>=900.0:
+                self._was_afk=True
+            elif self._was_afk and idle_sec<5.0:
+                self._was_afk=False
+                if (now>=self._afk_greet_cooldown_until
+                        and not (self.focus_end or self.store['quiet_mode'] or self.hidden or self.presentation_suppressed)):
+                    self._afk_greet_cooldown_until=now+1800.0
+                    line=self.companion.choose_greeting('afk_return',nickname=self.effective_nickname())
+                    self.last_proactive_utterance=line
+                    self.last_proactive_at=now
+                    self.recent_desktop_event='欢迎对方暂离回到电脑前'
+                    self.fx_events.append(('petals',5))
+                    self.perform('wave',announce=False,log_event=False)
+                    self.say(line)
         if now>=self.next_check_in:
-            self.next_check_in=now+random.uniform(1200,2400)
-            if not (self.focus_end or self.store['quiet_mode'] or self.hidden):
-                self.say(self.companion.choose('check_in'))
+            if (not (self.focus_end or self.store['quiet_mode'] or self.hidden)
+                    and native.user_idle_seconds()<5.0 and self._flow_deferrals<3):
+                self._flow_deferrals+=1
+                self.next_check_in=now+90.0
+            else:
+                self._flow_deferrals=0
+                self.next_check_in=now+random.uniform(900,1800)
+                if not (self.focus_end or self.store['quiet_mode'] or self.hidden):
+                    contextual=None
+                    mem_fact=''
+                    if self.store.get('context_awareness',True):
+                        mem_store=None
+                        try:
+                            mem_db=self.store.path.parent/'memory.db'
+                            if mem_db.is_file():
+                                from .memory import MemoryStore
+                                mem_store=MemoryStore(mem_db)
+                        except Exception:
+                            mem_store=None
+                        contextual=self.context_companion.pick_proactive_line(
+                            self.store,
+                            memory_store=mem_store,
+                            nickname=self.effective_nickname(),
+                            bond_level=self.bond_level(),
+                        )
+                        if contextual is None and mem_store is not None:
+                            try:
+                                cand=mem_store.pick_recall_candidate(mark_recalled=False)
+                                if cand:mem_fact=str(cand.get('fact','') or '')
+                            except Exception:
+                                pass
+                    if contextual is not None:
+                        line,pose=contextual
+                        line=format_nickname(line,self.effective_nickname())
+                        if pose in ('wave','sit','review','special','sleep'):
+                            self.perform(pose,announce=False,log_event=False)
+                        self.last_proactive_utterance=line
+                        self.last_proactive_at=now
+                        self.say(line)
+                    else:
+                        fallback_line=self.companion.choose('check_in',nickname=self.effective_nickname(),bond_level=self.bond_level())
+                        mm_file=self.store.path.parent/'multimodal_conversation.json'
+                        if self.store.get('proactive_ai_chat',True) and mm_file.is_file() and not self._proactive_ai_inflight:
+                            self._proactive_ai_inflight=True
+                            fg_cat=getattr(self.context_companion,'_last_category','general')
+                            def _bg_proactive():
+                                from .context_sense import try_generate_ai_check_in
+                                res=try_generate_ai_check_in(
+                                    self.store.path.parent,
+                                    self.store,
+                                    self,
+                                    memory_fact=mem_fact,
+                                    fg_category=fg_cat,
+                                )
+                                if res is not None:
+                                    self.proactive_ready.emit(res[0],res[1])
+                                else:
+                                    self.proactive_ready.emit(fallback_line,'')
+                            threading.Thread(target=_bg_proactive,daemon=True,name='si-proactive-ai').start()
+                        else:
+                            self.last_proactive_utterance=fallback_line
+                            self.last_proactive_at=now
+                            self.say(fallback_line)
         # Keep focus/journal clocks alive while the pet is not visible, but
         # do not let it wander or accumulate a throw behind a fullscreen app.
         if self.hidden or self.presentation_suppressed:
@@ -527,11 +853,14 @@ class Controller(QObject):
             self.store['last_x']=b.x;self.store['last_y']=b.y
             self.store.save();self.last_save=now;self.changed.emit()
 
+    def walk_stride(self,running=False):
+        return max(28.0,(148.0 if running else 112.0)*float(self.store['scale']))
+
     def animation(self):
         now=time.monotonic();elapsed=(now-self.state_started)*1000
         if self.state.startswith('walk-') or self.state in ('running-right','running-left'):
             count=len(self.sprites.frames[self.state])
-            stride=max(16,self.store['speed']*(1.22 if self.state.startswith('running-') else .96))
+            stride=self.walk_stride(self.state.startswith('running-'))
             return self.state,int(self.walk_distance/stride*count)%count
         if self.state=='jumping':
             b=self.physics.body
@@ -544,6 +873,10 @@ class Controller(QObject):
                 return 'jumping',4 if now<getattr(self,'_land_until',0.0) else 0
         if self.state=='waving':
             count=len(self.sprites.frames['waving'])
+            if count>=10:
+                total=sum(self.sprites.durations['waving'])
+                if elapsed>=total:return 'waving',count-1
+                return 'waving',self.sprites.index('waving',elapsed)
             if count>=4:
                 peak=count-1
                 sway_lo=max(1,count//2)
@@ -551,8 +884,9 @@ class Controller(QObject):
                 step_ms=75 if count>=6 else 125
                 return 'waving',seq[int(elapsed//step_ms)%len(seq)]
         if self.state=='idle':
+            fluid=len(self.sprites.frames['idle'])>=10
             if now>=self.idle_next:
-                choices=['blink','breathe','waiting','review']
+                choices=['waiting','review'] if fluid else ['blink','breathe','waiting','review']
                 choices=[c for c in choices if c!=self.idle_last]
                 weight_map={'blink':7,'breathe':5,'waiting':1,'review':1}
                 self.idle_clip=random.choices(choices,[weight_map[c] for c in choices])[0]
@@ -560,7 +894,7 @@ class Controller(QObject):
                 if self.idle_clip=='blink':duration=.32
                 elif self.idle_clip=='breathe':duration=1.30
                 else:duration=sum(self.sprites.durations[self.idle_clip])/1000
-                self.idle_until=now+duration;self.idle_next=self.idle_until+random.uniform(3.8,7.8)
+                self.idle_until=now+duration;self.idle_next=self.idle_until+(random.uniform(9.0,16.0) if fluid else random.uniform(3.8,7.8))
             if now<self.idle_until:
                 if self.idle_clip=='blink':return 'idle',min(3,1+int((now-self.idle_started)/.11))
                 if self.idle_clip=='breathe':
@@ -570,7 +904,10 @@ class Controller(QObject):
         if self.state=='idle' and self.store['cursor_follow'] and not self.sleeping:
             state,index=self.gaze()
             if state=='look':return 'look',index
-        if self.state=='idle':return 'idle',0
+        if self.state=='idle':
+            if len(self.sprites.frames['idle'])>=10:
+                return 'idle',self.sprites.index('idle',(now-self.state_started)*1000)
+            return 'idle',0
         # Non-walking one-shot gestures settle on final frame; failed loops smoothly.
         if self.state in {'review','running','jumping','sitting','sleeping'}:
             total=sum(self.sprites.durations[self.state])

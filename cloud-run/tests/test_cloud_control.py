@@ -1,6 +1,7 @@
 """Unit tests for Si Cloud Run Gateway & Backend Control Plane."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import sys
@@ -164,6 +165,20 @@ class TestCloudControlPlane(unittest.TestCase):
         self.assertEqual(code, 200)
         m_gem.assert_called_once()
         self.assertEqual(json.loads(raw)["choices"][0]["message"]["content"], "看到图片了")
+
+    def test_ollama_request_surfaces_http_error_body(self):
+        err = urllib.error.HTTPError(
+            url="http://127.0.0.1:11434/api/chat",
+            code=404,
+            msg="Not Found",
+            hdrs=None,
+            fp=io.BytesIO(b'{"error":"model \'si-vl-v6\' not found"}'),
+        )
+        with mock.patch.object(urllib.request, "urlopen", side_effect=err):
+            with self.assertRaises(RuntimeError) as ctx:
+                cloud_app.ollama_request("/api/chat", {"model": "si-vl-v6"})
+        self.assertIn("Ollama HTTP 404", str(ctx.exception))
+        self.assertIn("si-vl-v6", str(ctx.exception))
 
 
 if __name__ == "__main__":

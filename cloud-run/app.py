@@ -147,9 +147,16 @@ def ollama_request(path: str, payload: dict | None = None, timeout: int = 120) -
         headers={"Content-Type": "application/json"} if data else {},
         method="POST" if data is not None else "GET",
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read().decode("utf-8")
-        return json.loads(raw) if raw.strip() else {}
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw) if raw.strip() else {}
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = exc.read().decode("utf-8", errors="replace").strip()[:500]
+        except Exception:
+            detail = ""
+        raise RuntimeError(f"Ollama HTTP {exc.code}: {detail or exc.reason}") from exc
 
 
 def ollama_status() -> dict:
@@ -304,7 +311,7 @@ def call_ollama_openai(messages: list[dict], model_name: str, cfg: dict) -> dict
             "num_predict": int(cfg.get("num_predict", 1024)),
         },
     }
-    res = ollama_request("/api/chat", payload, timeout=180)
+    res = ollama_request("/api/chat", payload, timeout=240)
     reply_text = (res.get("message") or {}).get("content", "")
     p_tok = int(res.get("prompt_eval_count", 0) or 0)
     c_tok = int(res.get("eval_count", 0) or 0)

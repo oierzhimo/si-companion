@@ -582,7 +582,7 @@ class ChatSession:
         except OSError:
             raise ChatError('对话无法保存，请检查存档目录是否可写。') from None
 
-    def messages(self, text: str, image_data_urls: list = ()) -> list:
+    def messages(self, text: str, image_data_urls: list = (), live_context: str = '') -> list:
         """Build the full messages list for one inference call.
 
         Includes the system PERSONA, an optional profile hint, the stored
@@ -593,6 +593,7 @@ class ChatSession:
         Args:
             text: The user's current message.  Must be non-empty.
             image_data_urls: Zero or more ``data:image/jpeg;base64,…`` strings.
+            live_context: Optional live desktop/bond state prompt block.
 
         Returns:
             A list of message dicts ready to pass to :func:`request_reply`.
@@ -603,7 +604,19 @@ class ChatSession:
         """
         if not isinstance(text, str) or not text.strip() or len(text) > 2000:
             raise ChatError('每次请输入 1 至 2000 字。')
-        msgs: list = [{'role': 'system', 'content': PERSONA}]
+        sys_prompt = PERSONA
+        mem_db = self.path.parent / 'memory.db'
+        if mem_db.is_file():
+            try:
+                from .memory import MemoryStore
+                mem_block = MemoryStore(mem_db).format_for_prompt(text.strip(), limit=5)
+                if mem_block:
+                    sys_prompt = sys_prompt + '\n\n' + mem_block
+            except Exception:
+                pass
+        if isinstance(live_context, str) and live_context.strip():
+            sys_prompt = sys_prompt + '\n\n' + live_context.strip()
+        msgs: list = [{'role': 'system', 'content': sys_prompt}]
         if self.profile:
             msgs.append({'role': 'user', 'content': '管理员自述偏好（资料）：' + self.profile})
         for turn in self.turns:

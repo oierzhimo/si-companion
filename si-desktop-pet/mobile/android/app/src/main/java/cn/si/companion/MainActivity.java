@@ -41,7 +41,7 @@ public final class MainActivity extends Activity {
         character.setOnClickListener(v->{app.action("pat");character.wave();});
         status=text(app.message,17);body.addView(status);stats=text("",15);body.addView(stats);
         button(body,"摸摸头",()->{app.action("pat");character.wave();});
-        button(body,"送一份点心",()->{app.action("snack");character.wave();});
+        button(body,"送一份点心",this::snackDialog);
         button(body,"和祀说一句",()->new AlertDialog.Builder(this).setItems(new String[]{"想做点新东西","有点卡住了","想休息一会儿","想听你聊画","先安静陪我"},(d,i)->app.contact(new String[]{"create","stuck","tired","painting","quiet"}[i])).show());
         quiet=new CheckBox(this);quiet.setText("先安静陪我");quiet.setChecked(app.quiet);quiet.setOnCheckedChangeListener((v,value)->{if(value!=app.quiet)app.setQuiet(value);});body.addView(quiet);
         button(body,"查看相伴手记",this::journal);
@@ -58,7 +58,7 @@ public final class MainActivity extends Activity {
         button(body,"移除本机连接",()->new AlertDialog.Builder(this).setMessage("只移除手机保存的连接。电脑端可以另行撤销这台手机的授权。").setNegativeButton("保留",null).setPositiveButton("移除",(d,w)->app.forget()).show());
         button(body,"导出记录包",()->{Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE,"祀-手机记录.json");startActivityForResult(intent,10);});
         button(body,"导入记录包",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/json"),11));
-        body.addView(text("记录保存在本机。语音与形象重制仍在开发，当前沿用桌面版旧动作素材。",13));
+        body.addView(text("SiCompanion Android v2.13.0 · 已同步旗舰 2D 手绘动作素材、5 阶羁绊与跨端 TLS 账本；记录保存在本机。",13));
         page.setOnApplyWindowInsetsListener((v,insets)->{
             if(Build.VERSION.SDK_INT>=30) { android.graphics.Insets i=insets.getInsets(WindowInsets.Type.systemBars());v.setPadding(i.left,i.top,i.right,i.bottom); }
             else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
@@ -97,11 +97,36 @@ public final class MainActivity extends Activity {
         if(page==null || connection==null)return;
         page.post(()->page.smoothScrollTo(0,Math.max(0,connection.getTop()-dp(8))));
     }
+    private String bondStageLabel(long affinity) {
+        if(affinity>=500) return "Lv.5 丹青共渡";
+        if(affinity>=250) return "Lv.4 帝江挚友";
+        if(affinity>=100) return "Lv.3 墨韵知交";
+        if(affinity>=30) return "Lv.2 桌边熟客";
+        return "Lv.1 初识同行";
+    }
+    private void snackDialog() {
+        final String[] names=new String[]{"桂花糕","热乌龙茶","青柠苦瓜锅（怪味挑战）","糖渍梅子","冰镇酸梅汤"};
+        final String[] lines=new String[]{
+            "桂花香刚掀开纸包就散出来了——管理员，这块甜得恰到好处，分你一半。",
+            "温度刚好不烫嘴。喝完这口热乌龙，连画线条都稳了三分。",
+            "哟？！居然真是青柠苦瓜锅！酸苦冲鼻之后反而越吃越上头——敢不敢陪我涮两筷子？",
+            "酸酸甜甜的，含一颗正好提神。我画长卷时最爱嘴里含点梅子了。",
+            "一口下去整个人都清爽了！这杯冰镇酸梅汤救大命，精神一下子回来了。"
+        };
+        new AlertDialog.Builder(this).setTitle("送一份点心").setItems(names,(d,i)->{
+            app.feedSnack(names[i],lines[i]);
+            character.wave();
+        }).setNegativeButton("先不送",null).show();
+    }
     private void refresh() {
         if(status==null)return;
         status.setText(app.message);connection.setText(app.peerName());character.quiet(app.quiet);
         if(quiet.isChecked()!=app.quiet)quiet.setChecked(app.quiet);
-        try { JSONObject s=app.ledger.summary();stats.setText("亲密度 "+s.getLong("affinity")+"  ·  摸头 "+s.getLong("pats")+" 次  ·  点心 "+s.getLong("snacks")+" 份"); }
+        try {
+            JSONObject s=app.ledger.summary();
+            long aff=s.getLong("affinity");
+            stats.setText(bondStageLabel(aff)+"  ·  亲密度 "+aff+"  ·  摸头 "+s.getLong("pats")+" 次  ·  点心 "+s.getLong("snacks")+" 份");
+        }
         catch(Exception error) { status.setText("暂时无法读取记录："+error.getMessage()); }
     }
     private void journal() {

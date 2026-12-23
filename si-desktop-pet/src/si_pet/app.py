@@ -20,13 +20,15 @@ from .voice import VoiceEngine
 from . import native,__version__
 
 class RecoveryHotkey(QAbstractNativeEventFilter):
-    def __init__(self,fn):super().__init__();self.fn=fn
+    def __init__(self,fn,quick_ask_fn=None):super().__init__();self.fn=fn;self.quick_ask_fn=quick_ask_fn
     def nativeEventFilter(self,event_type,message):
         if native.WINDOWS:
             import ctypes.wintypes
             msg=ctypes.wintypes.MSG.from_address(int(message))
             if msg.message==0x0312 and msg.wParam==0x5351:
                 QTimer.singleShot(0,self.fn);return True,0
+            if msg.message==0x0312 and msg.wParam==0x5352 and self.quick_ask_fn is not None:
+                QTimer.singleShot(0,self.quick_ask_fn);return True,0
         return False,0
 
 
@@ -105,12 +107,20 @@ def main(argv=None):
     panel=None
     def show_panel():panel.show();panel.raise_();panel.activateWindow()
     pet=PetWindow(ctrl,show_panel);panel=Panel(ctrl,pet,voice)
+    pet.open_full_chat_fn=lambda:panel.open_multimodal_chat('chat')
+    pet.voice_engine=voice
+    def _on_voice_level(lvl):
+        ctrl.speaking_level=lvl
+        pet.bubble.set_speaking_level(lvl)
+    voice.speaking_levelChanged.connect(_on_voice_level)
     lan_probe=None
     if args.check_lan:
         from .lan_probe import LanProbe
         lan_probe=LanProbe(panel,args.smoke_test.parent)
         QTimer.singleShot(100,lan_probe.start)
     pet.show();pet.tick()
+    if not (args.quiet or args.smoke_test or args.render_preview):
+        QTimer.singleShot(1400,ctrl.startup_greeting)
     tray=QSystemTrayIcon(sprites.icon(),app);tray.setToolTip('祀 · 桌面伙伴')
     menu=pet.menu();tray.setContextMenu(menu)
     def tray_activate(reason):
@@ -129,8 +139,9 @@ def main(argv=None):
             sock.readyRead.connect(lambda:sock.readAll())
             sock.disconnected.connect(sock.deleteLater)
         server.newConnection.connect(incoming)
-    hotkey=RecoveryHotkey(pet.recover);app.installNativeEventFilter(hotkey)
+    hotkey=RecoveryHotkey(pet.recover,pet.toggle_quick_ask);app.installNativeEventFilter(hotkey)
     registered=native.WINDOWS and native.user.RegisterHotKey(None,0x5351,0x0001|0x0002|0x4000,0x53)
+    quick_registered=bool(native.WINDOWS and store.get('quick_ask_hotkey',True) and native.user.RegisterHotKey(None,0x5352,0x0001|0x4000,0x53))
     ctrl.hotkey_available=bool(registered)
     if not registered:logging.info('Global recovery hotkey unavailable; tray recovery remains enabled')
     poll=QTimer();poll.timeout.connect(ctrl.refresh_platforms);poll.start(100)
@@ -147,7 +158,9 @@ def main(argv=None):
         b=ctrl.physics.body;store['last_x']=b.x;store['last_y']=b.y
         store['total_seconds']+=max(0,time.monotonic()-ctrl.last_save)
         store.save();voice.stop();tray.hide();pet.bubble.hide()
+        if getattr(pet,'quick_ask_bar',None) is not None:pet.quick_ask_bar.hide()
         if registered:native.user.UnregisterHotKey(None,0x5351)
+        if quick_registered:native.user.UnregisterHotKey(None,0x5352)
         if server:server.close()
     app.aboutToQuit.connect(shutdown)
     if not args.quiet:show_panel()

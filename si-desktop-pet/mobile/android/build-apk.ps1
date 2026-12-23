@@ -3,8 +3,8 @@ param(
     [string]$BuildToolsDirectory='E:\create\focusguard\tools\build-tools-35.0.0\android-15',
     [string]$AndroidJar='E:\create\focusguard\tools\platforms-android-35\android-35-ext15\android.jar',
     [string]$SigningKey='F:\si_accompany\android-signing\si-local-preview.jks',
-    [ValidatePattern('^[A-Za-z0-9.-]+$')][string]$VersionName='0.1.3-preview',
-    [ValidateRange(1,2147483647)][int]$VersionCode=1007,
+    [ValidatePattern('^[A-Za-z0-9.-]+$')][string]$VersionName='2.13.0',
+    [ValidateRange(1,2147483647)][int]$VersionCode=2130,
     [switch]$Force
 )
 $ErrorActionPreference='Stop'

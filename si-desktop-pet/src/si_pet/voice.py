@@ -1,11 +1,15 @@
 """Optional spoken replies; all synthesis runs away from the Qt UI thread."""
 import logging
 import json
+import math
 import os
+import queue
+import tempfile
 import threading
 import time
 import urllib.request
 import wave
+from array import array
 from pathlib import Path
 from PySide6.QtCore import QObject,Signal,Slot,QProcess,QProcessEnvironment,QTimer,Qt
 from . import native
@@ -14,6 +18,189 @@ from .voice_client import VoiceClient,VoiceUnavailable
 
 try:import winsound
 except ImportError:winsound=None
+
+
+def wav_duration_and_envelope(path, step_ms=60):
+    """Return ``(duration_seconds, normalized_rms_envelope)`` for a 16-bit PCM WAV."""
+    try:
+        with wave.open(str(path), 'rb') as reader:
+            channels = max(1, reader.getnchannels())
+            width = reader.getsampwidth()
+            rate = max(1, reader.getframerate())
+            frames = reader.getnframes()
+            duration = frames / float(rate)
+            if width != 2 or frames <= 0:
+                return duration, []
+            raw = reader.readframes(frames)
+        samples = array('h')
+        samples.frombytes(raw)
+        import sys as _sys
+        if _sys.byteorder != 'little':
+            samples.byteswap()
+        step_frames = max(1, int(rate * step_ms / 1000))
+        step_samples = step_frames * channels
+        env = []
+        for idx in range(0, len(samples), step_samples):
+            chunk = samples[idx:idx + step_samples]
+            if not chunk:
+                break
+            sq = sum(s * s for s in chunk) / len(chunk)
+            rms = math.sqrt(sq) / 32768.0
+            env.append(min(1.0, rms * 3.8))
+        return duration, env
+    except (OSError, wave.Error, ValueError):
+        return 0.0, []
+
+
+class SentenceVoiceStreamer:
+    """Low-latency sentence-by-sentence TTS queue with barge-in interrupt support.
+
+    Synthesizes upcoming sentences sequentially while playing finished WAVs back-to-back
+    with exact duration pacing and live RMS speaking-level callbacks.
+    """
+
+    def __init__(
+        self,
+        *,
+        synthesize_fn,
+        volume_fn=lambda: 65,
+        allowed_fn=lambda: True,
+        on_level=None,
+        profile_id='06332768',
+    ):
+        self._synthesize_fn = synthesize_fn
+        self._volume_fn = volume_fn
+        self._allowed_fn = allowed_fn
+        self._on_level = on_level
+        self._profile_id = profile_id
+        self._text_q: queue.Queue = queue.Queue()
+        self._wav_q: queue.Queue = queue.Queue()
+        self._stop = threading.Event()
+        self._synth_thread: threading.Thread | None = None
+        self._play_thread: threading.Thread | None = None
+        self._started = False
+        self.produced_any = False
+
+    def start(self):
+        if self._started:
+            return
+        self._started = True
+        self._synth_thread = threading.Thread(target=self._synth_loop, daemon=True, name='si-stream-tts-synth')
+        self._play_thread = threading.Thread(target=self._play_loop, daemon=True, name='si-stream-tts-play')
+        self._synth_thread.start()
+        self._play_thread.start()
+
+    def push(self, sentence: str):
+        clean = (sentence or '').strip()
+        if not clean or self._stop.is_set():
+            return
+        if not self._started:
+            self.start()
+        self._text_q.put(clean)
+
+    def finish(self):
+        if self._started:
+            self._text_q.put(None)
+
+    def interrupt(self):
+        self._stop.set()
+        if winsound is not None:
+            try:
+                winsound.PlaySound(None, 0)
+            except Exception:
+                pass
+        else:
+            try:
+                native.stop_wav_playback()
+            except Exception:
+                pass
+        self._text_q.put(None)
+        self._wav_q.put(None)
+        if self._on_level:
+            try:
+                self._on_level(0.0)
+            except Exception:
+                pass
+
+    def _synth_loop(self):
+        try:
+            while not self._stop.is_set():
+                item = self._text_q.get()
+                if item is None or self._stop.is_set():
+                    break
+                try:
+                    wav_bytes = self._synthesize_fn(item, profile_id=self._profile_id)
+                except Exception:
+                    wav_bytes = None
+                if wav_bytes and not self._stop.is_set():
+                    self.produced_any = True
+                    self._wav_q.put(wav_bytes)
+        finally:
+            self._wav_q.put(None)
+
+    def _play_loop(self):
+        can_play = winsound is not None or native.has_audio_playback()
+        try:
+            while not self._stop.is_set():
+                wav_bytes = self._wav_q.get()
+                if wav_bytes is None or self._stop.is_set():
+                    break
+                if not can_play or not self._allowed_fn():
+                    continue
+                vol = int(self._volume_fn())
+                if vol <= 0:
+                    continue
+                tmp_path = None
+                scaled_path = None
+                try:
+                    with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as f:
+                        f.write(wav_bytes)
+                        tmp_path = Path(f.name)
+                    scaled_path = scaled_wav(tmp_path, vol)
+                    duration, envelope = wav_duration_and_envelope(scaled_path, step_ms=60)
+                    if winsound is not None:
+                        winsound.PlaySound(
+                            str(scaled_path),
+                            winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
+                        )
+                    else:
+                        native.play_wav_file(scaled_path, async_play=True)
+                    t0 = time.monotonic()
+                    end_t = t0 + max(0.15, duration)
+                    while time.monotonic() < end_t:
+                        if self._stop.is_set() or not self._allowed_fn():
+                            if winsound is not None:
+                                winsound.PlaySound(None, 0)
+                            else:
+                                native.stop_wav_playback()
+                            break
+                        if self._on_level and envelope:
+                            idx = min(len(envelope) - 1, int((time.monotonic() - t0) / 0.06))
+                            try:
+                                self._on_level(envelope[idx])
+                            except Exception:
+                                pass
+                        time.sleep(0.05)
+                except Exception:
+                    pass
+                finally:
+                    if self._on_level:
+                        try:
+                            self._on_level(0.0)
+                        except Exception:
+                            pass
+                    for p in (scaled_path, tmp_path):
+                        if p is not None:
+                            try:
+                                Path(p).unlink(missing_ok=True)
+                            except OSError:
+                                pass
+        finally:
+            if self._on_level:
+                try:
+                    self._on_level(0.0)
+                except Exception:
+                    pass
 
 
 def scaled_wav(path,volume):
@@ -37,12 +224,16 @@ class VoiceEngine(QObject):
     ready=Signal(str)
     failed=Signal(str)
     status=Signal(str)
+    speaking_levelChanged=Signal(float)
     _health_ready=Signal(int,bool)
 
     def __init__(self,store):
         super().__init__();self.store=store
         self.client=VoiceClient(data_root()/'voice_cache')
         self._busy=False;self._lock=threading.Lock();self._last=('',0.0);self._playing=False
+        self._speech_epoch=0
+        self._envelope=[];self._env_started=0.0;self._env_duration=0.0;self._current_level=0.0
+        self._active_streamer=None
         self.backend=None;self._owned_backend=None;self._backend_shutdown=False
         self._probe_lock=threading.Lock();self._probe_generation=0;self._probing=False
         self._auto_warmed=False
@@ -50,8 +241,58 @@ class VoiceEngine(QObject):
         self._health_ready.connect(self._health_done,Qt.ConnectionType.QueuedConnection)
         self._env_timer=QTimer(self);self._env_timer.setInterval(2500)
         self._env_timer.timeout.connect(self._poll_audio_game_guard)
+        self._level_timer=QTimer(self);self._level_timer.setInterval(60)
+        self._level_timer.timeout.connect(self._tick_speaking_level)
         if self._store_get('voice_auto_headphone',False):
             self._env_timer.start()
+
+    def current_level(self):
+        return self._current_level
+
+    def _emit_level(self,level):
+        val=max(0.0,min(1.0,float(level)))
+        if abs(val-self._current_level)>0.015 or (val==0.0 and self._current_level!=0.0):
+            self._current_level=val
+            self.speaking_levelChanged.emit(val)
+
+    def _tick_speaking_level(self):
+        if not self._playing or not self._envelope:
+            self._level_timer.stop()
+            self._emit_level(0.0)
+            return
+        elapsed=time.monotonic()-self._env_started
+        if elapsed>=self._env_duration:
+            self._playing=False
+            self._level_timer.stop()
+            self._emit_level(0.0)
+            return
+        idx=min(len(self._envelope)-1,int(elapsed/0.06))
+        self._emit_level(self._envelope[idx])
+
+    def register_streamer(self,streamer):
+        prev=self._active_streamer
+        if prev is not None and prev is not streamer:
+            try:prev.interrupt()
+            except Exception:pass
+        self._active_streamer=streamer
+
+    def interrupt(self):
+        """Immediately halt active speech and discard any queued sentences (barge-in)."""
+        self._speech_epoch+=1
+        self._playing=False
+        self._envelope=[]
+        if hasattr(self,'_level_timer'):self._level_timer.stop()
+        if self._active_streamer is not None:
+            try:self._active_streamer.interrupt()
+            except Exception:pass
+            self._active_streamer=None
+        if winsound is not None:
+            try:winsound.PlaySound(None,0)
+            except Exception:pass
+        else:
+            try:native.stop_wav_playback()
+            except Exception:pass
+        self._emit_level(0.0)
 
     def _store_get(self,key,default=None):
         if hasattr(self.store,'get'):return self.store.get(key,default)
@@ -223,14 +464,19 @@ class VoiceEngine(QObject):
             volume=int(float(self._store_get('voice_volume',65)))
             if volume<=0:return
             playback=scaled_wav(path,volume)
+            duration,envelope=wav_duration_and_envelope(playback,step_ms=60)
             self._playing=True
+            self._env_duration=max(0.2,duration)
+            self._envelope=envelope or [0.45]
+            self._env_started=time.monotonic()
             if winsound is not None:
                 winsound.PlaySound(str(playback),winsound.SND_FILENAME|winsound.SND_ASYNC|winsound.SND_NODEFAULT)
             else:
                 native.play_wav_file(playback,async_play=True)
+            self._level_timer.start()
             self.status.emit('已同步播放语音与动作声 · 可随时关闭')
         except (OSError,wave.Error) as exc:
-            self._playing=False;self._show_failure(f'播放失败：{exc}')
+            self._playing=False;self._emit_level(0.0);self._show_failure(f'播放失败：{exc}')
 
     @Slot(str)
     def _show_failure(self,message):
@@ -238,10 +484,8 @@ class VoiceEngine(QObject):
         self.status.emit(message)
 
     def stop(self):
-        self._playing=False
+        self.interrupt()
         if hasattr(self,'_env_timer'):self._env_timer.stop()
-        if winsound is not None:winsound.PlaySound(None,0)
-        else:native.stop_wav_playback()
         with self._probe_lock:
             self._backend_shutdown=True
             self._probe_generation+=1

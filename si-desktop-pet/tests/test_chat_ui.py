@@ -120,6 +120,10 @@ class TestMultimodalDialog(unittest.TestCase):
         )
         self.assertEqual(
             resolve_local_chat_model('local', 'http://127.0.0.1:11434/v1', DEFAULT_OLLAMA_MODEL, True),
+            DEFAULT_OLLAMA_MODEL,
+        )
+        self.assertEqual(
+            resolve_local_chat_model('local', 'http://127.0.0.1:11434/v1', 'si-qwen2.5-3b-lang-lora:latest', True),
             DEFAULT_OLLAMA_VISION_MODEL,
         )
         self.assertEqual(
@@ -175,10 +179,18 @@ class TestMultimodalDialog(unittest.TestCase):
         self.assertEqual(self.dialog.model.text(), DEFAULT_OLLAMA_MODEL)
         self.assertEqual(
             resolve_local_chat_model('lan', 'http://10.19.73.160:11434/v1', DEFAULT_OLLAMA_MODEL, True),
-            DEFAULT_OLLAMA_VISION_MODEL,
+            DEFAULT_OLLAMA_MODEL,
         )
         self.assertEqual(
             resolve_local_chat_model('remote', 'https://abc-gpu.trycloudflare.com/v1', DEFAULT_OLLAMA_MODEL, True),
+            DEFAULT_OLLAMA_MODEL,
+        )
+        self.assertEqual(
+            resolve_local_chat_model('lan', 'http://10.19.73.160:11434/v1', 'si-qwen2.5-3b-lang-lora:latest', True),
+            DEFAULT_OLLAMA_VISION_MODEL,
+        )
+        self.assertEqual(
+            resolve_local_chat_model('remote', 'https://abc-gpu.trycloudflare.com/v1', 'si-qwen2.5-3b-lang-lora:latest', True),
             DEFAULT_OLLAMA_VISION_MODEL,
         )
 

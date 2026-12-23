@@ -41,6 +41,25 @@ def covers_monitor(rect, monitor, tolerance=2):
     """Full monitor, not just maximized work area; both rectangles physical."""
     return all(abs(a-b)<=tolerance for a,b in zip(rect,monitor))
 
+def user_idle_seconds():
+    """Return coarse seconds since last keyboard/mouse activity on Windows (zero keylogging)."""
+    if not WINDOWS:
+        return 0.0
+    try:
+        class _LASTINPUTINFO(ctypes.Structure):
+            _fields_ = [('cbSize', w.UINT), ('dwTime', w.DWORD)]
+        lii = _LASTINPUTINFO()
+        lii.cbSize = ctypes.sizeof(_LASTINPUTINFO)
+        if not user.GetLastInputInfo(ctypes.byref(lii)):
+            return 0.0
+        k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        k32.GetTickCount64.restype = ctypes.c_ulonglong
+        now_ms = int(k32.GetTickCount64()) & 0xFFFFFFFF
+        elapsed_ms = (now_ms - int(lii.dwTime)) & 0xFFFFFFFF
+        return max(0.0, elapsed_ms / 1000.0)
+    except Exception:
+        return 0.0
+
 def foreground_fullscreen_monitor():
     """Return a fullscreen foreground monitor's device name, without reading content."""
     if not WINDOWS:return None

@@ -37,7 +37,7 @@ public final class CompanionView extends View {
                 JSONObject row=spec.getJSONObject(state);JSONArray files=row.getJSONArray("files"),times=row.getJSONArray("durations");
                 Bitmap[] images=new Bitmap[files.length()];int[] delays=new int[files.length()];
                 for(int i=0;i<images.length;i++) {
-                    BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=4;
+                    BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=1;
                     String path=files.getString(i);
                     try(InputStream input=context.getAssets().open(path)) { images[i]=BitmapFactory.decodeStream(input,null,options); }
                     if(images[i]==null) throw new Exception("Missing frame: state="+state+", path=assets/"+path);delays[i]=times.getInt(i);

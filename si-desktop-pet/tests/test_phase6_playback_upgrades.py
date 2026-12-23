@@ -41,7 +41,8 @@ class TestPhase6PlaybackUpgrades(unittest.TestCase):
     def test_rife_16_frame_walk_and_run_cycles_loaded(self):
         for st in ('walk-right', 'walk-left', 'running-right', 'running-left'):
             self.assertEqual(len(self.sprites.frames[st]), 16, st)
-        for st in ('waving', 'sitting', 'sleeping'):
+        self.assertEqual(len(self.sprites.frames['waving']), 24, 'waving')
+        for st in ('sitting', 'sleeping'):
             self.assertEqual(len(self.sprites.frames[st]), 7, st)
         self.assertEqual(len(self.sprites.frames['jumping']), 5)
 
@@ -67,20 +68,26 @@ class TestPhase6PlaybackUpgrades(unittest.TestCase):
             self.ctrl._land_until = 199.0
             self.assertEqual(self.ctrl.animation(), ('jumping', 0))
 
-    def test_waving_uses_smooth_ping_pong_without_hard_reset(self):
+    def test_waving_plays_full_24_frame_clip_and_holds_end(self):
         self.ctrl.state = 'waving'
         self.ctrl.state_started = 100.0
+        total_ms = sum(self.sprites.durations['waving'])
         seq = []
-        for step in range(20):
-            with patch('si_pet.controller.time.monotonic', return_value=100.0 + step * 0.075 + 0.01):
+        elapsed_ms = 0
+        while elapsed_ms <= total_ms + 300:
+            with patch('si_pet.controller.time.monotonic', return_value=100.0 + elapsed_ms / 1000.0):
                 st, idx = self.ctrl.animation()
                 self.assertEqual(st, 'waving')
-                seq.append(idx)
-        # Never jumps directly from peak (6) back to 0!
-        for a, b in zip(seq, seq[1:]):
-            self.assertLessEqual(abs(a - b), 1, f'Hard jump detected in waving sequence: {seq}')
-        self.assertIn(6, seq)
-        self.assertIn(0, seq)
+                seq.append((elapsed_ms, idx))
+            elapsed_ms += 45
+        indices = [idx for _, idx in seq]
+        self.assertEqual(indices[0], 0)
+        self.assertIn(23, indices)
+        for a, b in zip(indices, indices[1:]):
+            self.assertLessEqual(a, b, f'Waving index regressed: {indices}')
+        for ms, idx in seq:
+            if ms >= total_ms:
+                self.assertEqual(idx, 23, f'Expected hold at 23 after {total_ms}ms, got {idx} at {ms}ms')
 
     def test_high_speed_triggers_running_right_and_running_left(self):
         floor = next(p for p in self.ctrl.physics.platforms if p.floor)

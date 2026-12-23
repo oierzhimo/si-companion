@@ -101,6 +101,20 @@ public final class SiApp extends Application {
             } catch(Exception error) { changed("这次记录还没保存好："+error.getMessage()); }
         });
     }
+    public void feedSnack(String snackName,String reactionLine) {
+        long now=SystemClock.elapsedRealtime();
+        if(now-lastFeed<20000) { changed("慢一点，先让我尝完这一口。 ");return; }
+        lastFeed=now;
+        final String safeName=(snackName==null || snackName.trim().isEmpty())?"点心":snackName.trim();
+        final String safeLine=(reactionLine==null || reactionLine.trim().isEmpty())?"谢谢管理员，味道真不错。":reactionLine.trim();
+        worker.execute(()->{
+            try {
+                ledger.add("snack",new JSONObject());
+                ledger.add("journal",new JSONObject().put("text","你在手机上送了一份"+safeName));
+                changed(safeLine);
+            } catch(Exception error) { changed("这次记录还没保存好："+error.getMessage()); }
+        });
+    }
     public void contact(String kind) {
         if(kind.equals("quiet")) setQuiet(true);
         worker.execute(()->{

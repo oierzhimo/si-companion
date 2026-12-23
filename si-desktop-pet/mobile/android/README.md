@@ -1,4 +1,15 @@
-# 祀 · 手机陪伴 0.1.3 预览（已构建，完成部分真机与单 PC 私网验证）
+# 祀 · 手机陪伴 2.13.0（已同步旗舰 2D 手绘素材、5 阶羁绊与 5 种零食）
+
+Android 原生 Java 应用，包名 `cn.si.companion`，最低 Android 8.0（API 26），目标 API 35。当前版本为 **`2.13.0`（`versionCode 2130`）**，沿用与 `0.1.3-preview` 相同的签名证书，支持保留数据直接覆盖升级。
+
+### v2.13.0 更新内容
+- **素材同步**：通过 `mobile/android/tools/prepare_assets.py` 从桌面端最新旗舰 2D 手绘动画提取 `idle`（12 帧）/ `waving`（12 帧）/ `sitting`（7 帧）共 31 帧（`512px` 宽 RGBA PNG，`CompanionView` 改为 `inSampleSize=1` 清晰渲染）。
+- **5 阶羁绊与 5 种零食**：主界面显示 `Lv.1 初识同行` ~ `Lv.5 丹青共渡`；「送一份点心」支持桂花糕、热乌龙茶、青柠苦瓜锅、糖渍梅子、冰镇酸梅汤五种互动（完全兼容 `sync-v1` 账本协议）。
+- **构建与验证**：`build-apk.ps1` 默认版本已升至 `2.13.0` / `2130`，继续保留 `NormalizeApkPaths.java` POSIX 路径修复；Java/Python 协议与 TLS 回环校验通过。真机侧载复测需在连接实体机后单独补充。
+
+---
+
+# 历史记录：祀 · 手机陪伴 0.1.3 预览（已完成部分真机与单 PC 私网验证）
 
 Android 原生 Java 应用，包名 `cn.si.companion`，最低 Android 8.0（API 26），目标 API 35。当前版本为 `0.1.3-preview`（versionCode 1007），新增接收系统分享的配对邀请。0.1.3 已构建，并在一台 vivo V2564A / Android 16 物理手机与一台 PC 的私网 IPv4 直连中完成部分真机验证：原生 Android TLS 配对与事件交换通过。**这不是完整的手机版或多端验收**，未验证项见下文。0.1.2（1006）及更早版本的 build/dist 与发布文件全部保留，不会被 0.1.3 的源码或发布改动覆盖。
 

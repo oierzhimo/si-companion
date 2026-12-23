@@ -1,7 +1,7 @@
 {
   "version": "0.2.1",
   "rag_lexical_ready": true,
-  "vector_ready": false,
+  "vector_ready": true,
   "lora_started": true,
   "approved_samples": 433,
   "soul_focus_samples": 174,
@@ -12,9 +12,7 @@
   "original_weights_preserved": true,
   "private_chats_used": false,
   "doc_commands_executed": false,
-  "blockers": [
-    "Official BGE-M3 CDN download denied by network guard"
-  ],
+  "blockers": [],
   "current_quality": "Soul Engine V1.2 (persona_si_v1) language LoRA v7/v8 trained on RX 6750 XT ROCm with thermal guard, merged to GGUF Q4_K_M, registered in Ollama as si-qwen2.5-3b-lang-lora:latest, and verified on 24-prompt heldout + 10-dimension Soul Engine suite",
   "current_qq_version": "0.2.1",
   "current_model": "si-qwen2.5-3b-lang-lora:latest",
@@ -46,5 +44,96 @@
     "val_loss_start": 3.3563,
     "val_loss_end": 1.7716,
     "peak_vram_gb": 8.83
+  },
+  "vector_rag": {
+    "model": "bge-m3",
+    "gguf_path": "E:\\create\\qwen_lora_lab\\models\\bge-m3\\bge-m3-Q8_0.gguf",
+    "vectors_path": "f:\\si_accompany\\si-qq-bot\\knowledge\\vectors.json",
+    "vector_count": 81,
+    "dimensions": 1024
+  },
+  "v9_unified_prep": {
+    "target_base_model": "Qwen/Qwen3.5-9B",
+    "dataset_dir": "f:\\si_accompany\\si-language-lab\\data\\v9",
+    "cloud_train_dir": "f:\\si_accompany\\si-language-lab\\cloud_train_v9",
+    "counts": {
+      "v9_text_sft": 763,
+      "v9_vision_sft": 286,
+      "v9_dpo_pairs": 225,
+      "vision_heldout_v9": 20
+    },
+    "zero_leakage_checks": {
+      "text_heldout_overlap": 0,
+      "vision_heldout_image_overlap": 0,
+      "orig_vision_leak_skipped": 0
+    },
+    "baseline_qwen35_9b": {
+      "evaluated_at": "2026-12-23 17:51:54",
+      "model": "qwen3.5:9b-q4_K_M",
+      "tag": "baseline_qwen35_9b",
+      "think": false,
+      "soul_engine_score": "7/10",
+      "soul_engine_passed": 7,
+      "soul_engine_total": 10,
+      "text_heldout_score": "19/24",
+      "text_heldout_passed": 19,
+      "text_heldout_total": 24,
+      "vision_heldout_score": "16/20",
+      "vision_heldout_passed": 16,
+      "vision_heldout_total": 20,
+      "avg_text_tok_per_s": 55.6,
+      "avg_vision_tok_per_s": 55.3,
+      "ollama_ps": [
+        {
+          "name": "qwen3.5:9b-q4_K_M",
+          "size_mb": 5606.6,
+          "size_vram_mb": 5606.6
+        }
+      ]
+    },
+    "baseline_report": "f:\\si_accompany\\qwen_lora_outputs\\eval_v9_baseline_qwen35_9b.json",
+    "tuned_qwen35_9b": {
+      "evaluated_at": "2026-12-23 20:24:28",
+      "model": "si-qwen35-9b-tuned",
+      "modelfile": "f:\\si_accompany\\si-language-lab\\Modelfile.qwen35_9b_tuned",
+      "tag": "tuned_qwen35_9b_r2",
+      "think": false,
+      "soul_engine_score": "8/10",
+      "soul_engine_passed": 8,
+      "soul_engine_total": 10,
+      "text_heldout_score": "24/24",
+      "text_heldout_passed": 24,
+      "text_heldout_total": 24,
+      "vision_heldout_score": "19/20",
+      "vision_heldout_passed": 19,
+      "vision_heldout_total": 20,
+      "avg_text_tok_per_s": 56.5,
+      "avg_vision_tok_per_s": 55.4,
+      "vram_mb": 5606.6,
+      "report": "f:\\si_accompany\\qwen_lora_outputs\\eval_v9_tuned_qwen35_9b_r2.json",
+      "round1_report": "f:\\si_accompany\\qwen_lora_outputs\\eval_v9_tuned_qwen35_9b.json",
+      "targeted_r3_patch": {
+        "evaluated_at": "2026-12-23 22:12:43",
+        "cases_passed": "5/6",
+        "details": {
+          "SE-03": "ok (no stray attachment msg)",
+          "SE-05": "ok",
+          "SE-06": "ok",
+          "SE-07": "ok (no benzou)",
+          "vision_heldout-003": "ok (phone & address omitted)",
+          "vision_heldout-014": "code fix accurate; minor roleplay opener kept"
+        },
+        "openai_compat_reasoning_effort_none": "verified (0.97s, reasoning empty)",
+        "adl_peaks": {
+          "edge_c": 57,
+          "hotspot_c": 67,
+          "fan_rpm": 2358,
+          "fan_pct": 67,
+          "power_w": 156,
+          "clk_mhz": 2380
+        },
+        "desktop_pet_switched": true
+      }
+    }
   }
 }

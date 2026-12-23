@@ -9,6 +9,8 @@ LINES = {
         '这一下算你手轻。再坐一会儿也无妨。',
         '头发要给你揉乱了。乱就乱吧，反正今天不出门。',
         '我这边不急。你手头的事告一段落，再来坐坐。',
+        '嗯……你掌心暖乎乎的，多放两秒也没关系。',
+        '别顺手往龙角上滑啊——头顶倒是可以给你揉两下。',
     ],
     'feed': [
         '这个味道不错。下回我也给你留一份。',
@@ -17,6 +19,7 @@ LINES = {
         '我尝一口就好，剩下的你留着。',
         '这个配茶应该不错。你手边有热的吗？也给自己倒一杯。',
         '味道记下了。等我把巷子那张画完，照这个再试一次。',
+        '哟，挑得挺合我胃口嘛！来，分你一半，咱们边吃边聊。',
     ],
     'focus_start': [
         '管理员，先做眼前这一件事。我在旁边，不吵你。',
@@ -49,6 +52,8 @@ LINES = {
         '我换了杯水。你那边要是也空了，顺手添一点。',
         '刚才画到一半停了笔，正好想起你。没事，就是打个招呼。',
         '眼睛一直盯着一处会发涩，看看远处，也看看我。',
+        '茶刚温好，手边有事就慢慢做，累了随时喊我一声。',
+        '看你安静了好一会儿，没打扰你吧？就是来露个脸，告诉你我一直在。',
     ],
     'create': [
         '又有新东西想做？先定下最想留下的那一笔，其他的我们慢慢补。',
@@ -100,6 +105,78 @@ CONTACT_OPTIONS = (
     ('先安静陪我', 'quiet'),
 )
 
+BOND_PAT_LINES = {
+    3: (
+        '咳……也就只有管理员能顺手揉我头发还不被点墨花了。再放两秒吧。',
+        '手心挺暖的，管理员。今天画境里也安稳，你那边怎么样？',
+    ),
+    4: (
+        '嗯哼，一听见脚步声就知道管理员要来揉头了。算了，今天心情好，随你揉。',
+        '被你这么顺着头发，刚才那点困意都化开了。管理员，忙完记得来和我说说话。',
+    ),
+    5: (
+        '嗯……管理员的手一直都让人安心。不用说话，就这样待一会儿也很好。',
+        '不管过多少天，管理员顺毛的手劲都没变呢。我在呢，一直都在。',
+    ),
+}
+
+BOND_CHECKIN_LINES = {
+    3: (
+        '管理员，刚把新磨的青灰墨晾在砚边，回头你忙完来帮我掌掌眼？',
+        '桌角这会儿光线刚好。管理员，手边要是卡壳了，别一个人闷着，喊我就行。',
+    ),
+    4: (
+        '管理员，今天连着忙了挺久吧？水杯我可盯着呢，趁热喝两口，别让我念叨你。',
+        '刚才看着窗外云海，忽然想起管理员之前提过的小事——顺手来露个脸，确定你好好的。',
+    ),
+    5: (
+        '管理员，我在桌边陪着你呢。累了就靠过来歇半拍，什么都不用急。',
+        '刚泡好一盏温乌龙，留了一半香气给你。忙完这一段，咱们随便唠两句吧。',
+    ),
+}
+
+GREETING_LINES = {
+    'first_meet': (
+        '初次在这方桌面上见面，管理员。我就先在边上落脚了，有事随时喊我。',
+    ),
+    'morning': (
+        '早呀，管理员。砚台刚洗好，今日打算先落哪一笔？',
+        '晨光正好，管理员睡得安稳吗？先喝口温水醒醒神，不急。',
+    ),
+    'afternoon': (
+        '午安，管理员。桌边刚好留着一块清静地儿，咱们慢慢忙。',
+        '下午容易发困，管理员要是眼涩了就告诉我，我陪你歇两分钟。',
+    ),
+    'evening': (
+        '傍晚好，管理员。今天辛苦了，晚上的事咱们松弛些来。',
+        '天色沉下来了，桌边这盏灯给你留着呢，管理员。',
+    ),
+    'late_night': (
+        '都这么晚了还亮着屏呀，管理员……把要紧的收个尾就早点歇着，好不好？',
+        '夜深了，管理员。我放轻动静陪你，可别一忙起来熬过头了。',
+    ),
+    'short_return': (
+        '回来啦，管理员。我一直守在桌边，没乱跑。',
+        '嗯，管理员回来了。刚好我也刚收完一笔。',
+    ),
+    'long_absence': (
+        '咳……好几天没见影儿了，管理员！墨都差点晾干了——算了，平安回来就好，快坐下歇歇。',
+        '管理员终于想起桌边还有我在等啦？这次可得多陪我聊两句补回来。',
+    ),
+    'afk_return': (
+        '回来啦，管理员？键盘都快凉透了，水杯记得顺手续口热的。',
+        '哟，总算动静回来了，管理员。刚才见你不在，我乖乖在桌边守着没乱跑呢。',
+        '管理员回来得正好，我刚想伸个懒腰——接着忙还是先喘口气？',
+    ),
+}
+
+
+def format_nickname(text, nickname=''):
+    nick = str(nickname or '').strip()
+    if not nick or nick == '管理员':
+        return text
+    return str(text).replace('管理员', nick)
+
 
 class Companion:
     def __init__(self, rng=None):
@@ -107,9 +184,19 @@ class Companion:
         self._bags = {}
         self._last = {}
 
-    def choose(self, occasion):
-        choices = LINES[occasion]
-        bag = self._bags.get(occasion)
+    def choose(self, occasion, *, nickname='', bond_level=1):
+        choices = list(LINES[occasion])
+        lvl = max(1, int(bond_level or 1))
+        if occasion == 'pat' and lvl >= 3:
+            for lv, extras in BOND_PAT_LINES.items():
+                if lvl >= lv:
+                    choices.extend(extras)
+        elif occasion == 'check_in' and lvl >= 3:
+            for lv, extras in BOND_CHECKIN_LINES.items():
+                if lvl >= lv:
+                    choices.extend(extras)
+        bag_key = (occasion, lvl if occasion in ('pat', 'check_in') else 1)
+        bag = self._bags.get(bag_key)
         if not bag:
             bag = list(choices)
             self.rng.shuffle(bag)
@@ -117,7 +204,17 @@ class Companion:
             if len(bag) > 1 and bag[-1] == last:
                 swap = self.rng.randrange(len(bag) - 1)
                 bag[-1], bag[swap] = bag[swap], bag[-1]
-            self._bags[occasion] = bag
+            self._bags[bag_key] = bag
         line = bag.pop()
         self._last[occasion] = line
-        return line
+        return format_nickname(line, nickname)
+
+    def choose_greeting(self, kind, *, nickname='', streak_days=1, absence_hours=0.0):
+        pool = list(GREETING_LINES.get(kind) or GREETING_LINES['short_return'])
+        last = self._last.get(f'greeting:{kind}')
+        filtered = [x for x in pool if x != last] or pool
+        line = self.rng.choice(filtered)
+        self._last[f'greeting:{kind}'] = line
+        if kind in ('morning', 'afternoon', 'evening') and int(streak_days or 1) >= 3:
+            line = f'{line}（这已经是咱们连续相伴第 {int(streak_days)} 天啦。）'
+        return format_nickname(line, nickname)

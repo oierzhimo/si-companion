@@ -18,6 +18,9 @@ token.txt
 credentials.txt
 local.properties
 android-signing/
+.secrets.local.json
+.credits_snapshot.json
+*.xlsx
 *.pem
 *.key
 *.jks
@@ -33,6 +36,8 @@ android-signing/
 
 /si-desktop-pet/data/
 /si-qq-bot/data/
+/si-web/wan_url.txt
+/si-web/sync-snapshot.json
 /si-desktop-pet/qa/*
 !/si-desktop-pet/qa/v13-motion-preview-v18.png
 /si-desktop-pet/mobile/android/tools/json-jvm-tests.jar

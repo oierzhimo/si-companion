@@ -46,6 +46,17 @@ class Sprites:
         if key not in self.mask_cache:self.remember(self.mask_cache,key,QRegion(self.pixmap(state,index,scale).mask()),64)
         return QRegion(self.mask_cache[key])
 
+    def prune_scale_caches(self,keep_scale):
+        keep_pix=(1,round(1.0,3),round(float(keep_scale),3))
+        keep_mask=(1,round(1.0,2),round(float(keep_scale),2))
+        keep_outline=round(float(keep_scale),2)
+        for key in list(self.cache.keys()):
+            if key[2] not in keep_pix:self.cache.pop(key,None)
+        for key in list(self.mask_cache.keys()):
+            if key[2] not in keep_mask:self.mask_cache.pop(key,None)
+        for key in list(self.outline_cache.keys()):
+            if key[2]!=keep_outline:self.outline_cache.pop(key,None)
+
     def outline(self,state,index,scale,dpr=1):
         key=(state,index,round(scale,2),round(dpr,3))
         if key not in self.outline_cache:

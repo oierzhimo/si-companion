@@ -14,12 +14,17 @@ DEFAULTS = {
     'clickthrough':False, 'topmost':True, 'manual':False,
     'bubbles':True, 'outline':False, 'shadow':True,
     'quiet_mode':False, 'auto_dock':True,
+    'context_awareness':True, 'quick_ask_hotkey':True,
     'hide_fullscreen':True,
     'voice_enabled':False, 'voice_auto_headphone':True, 'voice_blocked_games':'',
     'voice_volume':65, 'voice_profile_id':'06332768',
     'bottom_offset':0, 'auto_start':False, 'focus_minutes':25,
     'affinity':0, 'snacks':0, 'pats':0, 'focus_sessions':0,
-    'mood':85, 'last_x':None, 'last_y':None, 'history':[],
+    'mood':85, 'energy':88.0, 'user_nickname':'',
+    'companion_streak_days':1, 'first_met_date':'', 'last_seen_date':'', 'last_seen_ts':0.0,
+    'today_seconds':0.0, 'today_date':'',
+    'proactive_ai_chat':True, 'pet_fx_enabled':True, 'unlocked_bond_level':1,
+    'last_x':None, 'last_y':None, 'history':[],
     'total_seconds':0, 'schema_version':1,
 }
 
@@ -64,14 +69,21 @@ class Store:
                 has_move_freq='move_frequency' in payload
                 self.values.update({k:v for k,v in payload.items() if k in DEFAULTS})
         except (OSError,ValueError): pass
-        for k,lo,hi in [('scale',0.75,3),('speed',15,220),('gravity',100,2500),('fps',15,60),('bottom_offset',0,200),('focus_minutes',1,120),('voice_volume',0,100)]:
+        for k,lo,hi in [('scale',0.75,3),('speed',15,220),('gravity',100,2500),('fps',15,60),('bottom_offset',0,200),('focus_minutes',1,120),('voice_volume',0,100),('energy',0,100)]:
             try: self.values[k]=max(lo,min(hi,float(self.values[k])))
             except (ValueError,TypeError): self.values[k]=DEFAULTS[k]
-        for k in ['affinity','snacks','pats','focus_sessions','mood','total_seconds']:
+        for k in ['affinity','snacks','pats','focus_sessions','mood','total_seconds','today_seconds','last_seen_ts']:
             try: self.values[k]=max(0,float(self.values[k]))
+            except (ValueError,TypeError): self.values[k]=DEFAULTS[k]
+        for k in ['companion_streak_days','unlocked_bond_level']:
+            try: self.values[k]=max(1,int(float(self.values[k])))
             except (ValueError,TypeError): self.values[k]=DEFAULTS[k]
         for k,v in DEFAULTS.items():
             if isinstance(v,bool): self.values[k]=self.values[k] if isinstance(self.values[k],bool) else v
+        if not isinstance(self.values.get('user_nickname',''),str):self.values['user_nickname']=''
+        else:self.values['user_nickname']=self.values['user_nickname'].strip()[:20]
+        for k in ('first_met_date','last_seen_date','today_date'):
+            if not isinstance(self.values.get(k,''),str):self.values[k]=''
         freq=self.values.get('move_frequency',DEFAULTS['move_frequency'])
         if not isinstance(freq,str) or freq not in MOVE_FREQUENCIES:
             freq='off' if not self.values['wander'] else DEFAULTS['move_frequency']

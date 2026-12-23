@@ -14,7 +14,17 @@ from PySide6.QtCore import Signal, Qt, QEvent, QBuffer, QIODevice
 from PySide6.QtGui import QFont, QClipboard, QImage, QKeyEvent
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
     QLineEdit, QTextEdit, QTextBrowser, QPushButton, QComboBox, QCompleter,
-    QFormLayout, QApplication, QWidget)
+    QFormLayout, QApplication, QWidget, QFrame)
+
+from .agent_runtime import AgentRuntime, AgentStep
+from .agent_slaves import SlaveManager
+from .agent_tools import (
+    AgentConfig,
+    ToolContext,
+    build_default_registry,
+    load_agent_config,
+    save_agent_config,
+)
 
 from .conversation import (CUSTOM_DEFAULT_ENDPOINT, ConversationError, DEEPSEEK_DEFAULT_ENDPOINT,
     DEEPSEEK_DEFAULT_MODEL, DEFAULT_GENAI_ENDPOINT,
@@ -24,11 +34,13 @@ from .conversation import (CUSTOM_DEFAULT_ENDPOINT, ConversationError, DEEPSEEK_
     endpoint_for_provider, fetch_models as fetch_models_request, filter_genai_models,
     local_endpoint, looks_like_gpt_model, request_reply,
     resolve_genai_model, validate_model_for_send)
+_ORIG_REQUEST_REPLY = request_reply
 from . import chat_backend, native
 from .chat_backend import ChatSession, ChatError
+from .streaming import stream_chat_reply
 from .theme import bind_theme, dialog_stylesheet
 from .chat_widgets import build_config_drawer, render_transcript_html
-from .voice import scaled_wav
+from .voice import SentenceVoiceStreamer, scaled_wav
 
 try:
     import winsound
@@ -38,7 +50,7 @@ except ImportError:
 _MAX_IMAGES = 4
 _ALLOWED_IMAGE_EXTS = frozenset(('.jpg', '.jpeg', '.png', '.gif', '.webp'))
 DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434/v1'
-DEFAULT_OLLAMA_MODEL = 'si-qwen2.5-3b-lang-lora:latest'
+DEFAULT_OLLAMA_MODEL = 'si-qwen35-9b-tuned'
 DEFAULT_OLLAMA_VISION_MODEL = 'si-qwen2.5vl-3b-lora:latest'
 
 
@@ -56,6 +68,53 @@ def resolve_local_chat_model(provider: str, endpoint: str, model: str, has_image
     if model.strip().lower() in ('si-qwen2.5-3b-lang-lora:latest', 'si-qwen2.5-3b-lang-lora'):
         return DEFAULT_OLLAMA_VISION_MODEL
     return model
+
+
+class AgentConfirmDialog(QDialog):
+    """Endfield-styled explicit confirmation modal for L3/L4 Agent actions."""
+
+    def __init__(self, title: str, body: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title or '安全确认')
+        self.setModal(True)
+        self.setMinimumSize(460, 280)
+        self.setStyleSheet(
+            'QDialog{background:#23262b;color:#f2f4f8;font-family:"Microsoft YaHei UI";}'
+            'QLabel#head{background:#ffde00;color:#191919;font-weight:700;font-size:13px;padding:8px 12px;border-radius:3px;}'
+            'QTextEdit{background:#191b1f;color:#e6e9ef;border:1px solid #484d56;border-radius:4px;padding:8px;font-size:12px;}'
+            'QPushButton{background:#343840;color:#f2f4f8;border:1px solid #525761;border-radius:14px;padding:6px 18px;font-weight:600;}'
+            'QPushButton:hover{background:#434852;}'
+            'QPushButton#allow{background:#ffde00;color:#191919;border:none;font-weight:700;}'
+            'QPushButton#allow:hover{background:#ffe84d;}'
+        )
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(10)
+
+        head = QLabel(f'▼// {title}')
+        head.setObjectName('head')
+        lay.addWidget(head)
+
+        detail = QTextEdit()
+        detail.setReadOnly(True)
+        detail.setPlainText(body)
+        lay.addWidget(detail, 1)
+
+        note = QLabel('仅在你确认目标与内容无误时点击“允许本次执行”；拒绝后祀会立即中止该步。')
+        note.setStyleSheet('color:#a4aab4;font-size:11px;')
+        note.setWordWrap(True)
+        lay.addWidget(note)
+
+        row = QHBoxLayout()
+        row.addStretch(1)
+        deny_btn = QPushButton('拒绝')
+        deny_btn.clicked.connect(self.reject)
+        allow_btn = QPushButton('允许本次执行')
+        allow_btn.setObjectName('allow')
+        allow_btn.clicked.connect(self.accept)
+        row.addWidget(deny_btn)
+        row.addWidget(allow_btn)
+        lay.addLayout(row)
 
 
 class MultimodalDialog(QDialog):
@@ -81,11 +140,29 @@ class MultimodalDialog(QDialog):
     completed = Signal(int, str, str, object)
     # (token, models_list, error_text)
     models_ready = Signal(int, object, str)
+    # Agent task mode signals (worker thread -> Qt main thread)
+    agent_step_received = Signal(int, object)
+    pet_pose_requested = Signal(str)
+    confirm_requested = Signal(str, str, str)
+    # Streaming chat signals (worker thread -> Qt main thread)
+    partial_reply = Signal(int, str, str)  # (generation, clean_partial_text, mood)
+    speaking_level_changed = Signal(float)
+    asr_ready = Signal(str, str)           # (text, error)
 
-    def __init__(self, ctrl, path, parent=None):
+    def __init__(self, ctrl, path, parent=None, initial_mode: str = 'chat'):
         super().__init__(parent)
         self.setFont(QFont('Microsoft YaHei UI', 10))
         self.ctrl = ctrl
+        self._data_dir = Path(path).parent
+        self.agent_config: AgentConfig = load_agent_config(self._data_dir)
+        self._mode = 'task' if str(initial_mode).strip().lower() == 'task' else 'chat'
+        self._cancel_event = threading.Event()
+        self._pending_confirms: dict[str, tuple[threading.Event, list[bool]]] = {}
+        self._task_steps: list[AgentStep] = []
+        self._active_streamer: SentenceVoiceStreamer | None = None
+        self._stream_mood: str = 'happy'
+        self._streamed_voice_used: bool = False
+        self._recorder = None
 
         had_saved_config = Path(path).exists()
         self.session = chat_backend.ChatSession(path)
@@ -136,18 +213,45 @@ class MultimodalDialog(QDialog):
 
         # Window configuration
         self.setWindowTitle('和祀聊聊 · 多模态聊聊')
-        self.resize(660, 760)
+        self.resize(680, 790)
         self.setAcceptDrops(True)
 
         layout = QVBoxLayout(self)
 
-        hint = QLabel(
+        # Unified Chat / Task mode switcher bar (Endfield dark charcoal + industrial yellow)
+        mode_bar = QFrame()
+        mode_bar.setObjectName('modeBar')
+        mode_bar.setStyleSheet(
+            'QFrame#modeBar{background:#2b2e34;border:1px solid #484d56;border-radius:6px;}'
+            'QPushButton#modeTab{background:transparent;color:#c2c7d0;border:none;border-radius:4px;padding:6px 14px;font-weight:700;}'
+            'QPushButton#modeTab:checked{background:#ffde00;color:#191919;}'
+        )
+        mbl = QHBoxLayout(mode_bar)
+        mbl.setContentsMargins(6, 5, 8, 5)
+        mbl.setSpacing(6)
+        self.mode_chat_btn = QPushButton('Chat（图文对话）')
+        self.mode_chat_btn.setObjectName('modeTab')
+        self.mode_chat_btn.setCheckable(True)
+        self.mode_chat_btn.setAutoDefault(False)
+        self.mode_task_btn = QPushButton('Task（Agent 任务）')
+        self.mode_task_btn.setObjectName('modeTab')
+        self.mode_task_btn.setCheckable(True)
+        self.mode_task_btn.setAutoDefault(False)
+        self.mode_badge = QLabel('陪伴对话 · 安全省流')
+        self.mode_badge.setStyleSheet('color:#a4aab4;font-size:11px;')
+        mbl.addWidget(self.mode_chat_btn)
+        mbl.addWidget(self.mode_task_btn)
+        mbl.addStretch(1)
+        mbl.addWidget(self.mode_badge)
+        layout.addWidget(mode_bar)
+
+        self.hint_label = QLabel(
             '支持拖入或粘贴图片（最多 4 张）。支持本机模型（Ollama 可配视觉 LoRA）、DeepSeek 官方 API（纯文字）'
             '及自定义模型接口（如学校 API 网关）；对话记录只保存在本机，API Key 仅留内存不写盘。'
         )
-        hint.setObjectName('muted')
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
+        self.hint_label.setObjectName('muted')
+        self.hint_label.setWordWrap(True)
+        layout.addWidget(self.hint_label)
 
         # Service configuration form inside a collapsible drawer so messages dominate
         form = QFormLayout()
@@ -188,11 +292,20 @@ class MultimodalDialog(QDialog):
 
         self.endpoint_label = QLabel('接口地址')
         self.api_key_label = QLabel('API Key / 口令')
+        self.whitelist_edit = QLineEdit('; '.join(self.agent_config.whitelist_dirs))
+        self.whitelist_edit.setPlaceholderText('以分号 ; 分隔允许 Agent 访问的白名单目录')
+        self.whitelist_edit.editingFinished.connect(self._save_agent_settings)
+        self.slave_summary_label = QLabel('白名单 Slave：agy（后台）/ workbuddy / gemini / gpt（零 MCP）')
+        self.slave_summary_label.setObjectName('muted')
+        self.slave_summary_label.setWordWrap(True)
+
         form.addRow('连接方式', self.service)
         form.addRow(self.endpoint_label, self.endpoint)
         form.addRow(self.api_key_label, self.api_key)
         form.addRow('模型', model_row)
         form.addRow('管理员偏好', self.profile)
+        form.addRow('Agent 白名单目录', self.whitelist_edit)
+        form.addRow('Slave 桥接', self.slave_summary_label)
         drawer_box, self._drawer_summary, self._drawer_toggle, self._drawer = build_config_drawer(form, expanded=not had_saved_config)
         layout.addWidget(drawer_box)
         self._update_provider_labels(self.provider)
@@ -202,15 +315,71 @@ class MultimodalDialog(QDialog):
         self.transcript.setOpenExternalLinks(False)
         layout.addWidget(self.transcript, 1)
 
+        # Collapsible Agent tool execution trace panel (visible in Task mode)
+        self.trace_box = QFrame()
+        self.trace_box.setStyleSheet(
+            'QFrame{background:#23262b;border:1px solid #444952;border-radius:5px;}'
+        )
+        tbl = QVBoxLayout(self.trace_box)
+        tbl.setContentsMargins(8, 5, 8, 6)
+        tbl.setSpacing(4)
+        trace_hdr = QHBoxLayout()
+        self.trace_title = QLabel('▼// Agent 执行轨迹（0 步）')
+        self.trace_title.setStyleSheet('color:#ffde00;font-size:11.5px;font-weight:700;')
+        self.trace_toggle = QPushButton('展开')
+        self.trace_toggle.setObjectName('chip')
+        self.trace_toggle.setAutoDefault(False)
+        self.trace_toggle.clicked.connect(self._toggle_trace_body)
+        trace_hdr.addWidget(self.trace_title)
+        trace_hdr.addStretch(1)
+        trace_hdr.addWidget(self.trace_toggle)
+        tbl.addLayout(trace_hdr)
+        self.trace_browser = QTextBrowser()
+        self.trace_browser.setMaximumHeight(130)
+        self.trace_browser.setVisible(False)
+        self.trace_browser.setOpenExternalLinks(False)
+        tbl.addWidget(self.trace_browser)
+        self.trace_box.setVisible(self._mode == 'task')
+        layout.addWidget(self.trace_box)
+
+        # Quick Task chips row (visible in Task mode for 1-click high-frequency actions)
+        self.task_chips_host = QWidget()
+        chips_lay = QHBoxLayout(self.task_chips_host)
+        chips_lay.setContentsMargins(0, 0, 0, 0)
+        chips_lay.setSpacing(6)
+        quick_chips = [
+            ('📷 看屏解惑', self._chip_screen_help),
+            ('📋 总结剪贴板', lambda: self._fill_task_prompt('读取我的剪贴板内容，帮我提炼重点或润色')),
+            ('⏰ 25分钟提醒', lambda: self._fill_task_prompt('帮我设一个 25 分钟后的喝水休息提醒')),
+            ('🤖 交给 agy 后台', lambda: self._fill_task_prompt('通过 agy 后台帮我分析：', focus_end=True)),
+        ]
+        for label_txt, fn in quick_chips:
+            cb = QPushButton(label_txt)
+            cb.setObjectName('chip')
+            cb.setAutoDefault(False)
+            cb.setDefault(False)
+            cb.clicked.connect(fn)
+            chips_lay.addWidget(cb)
+        chips_lay.addStretch(1)
+        self.task_chips_host.setVisible(self._mode == 'task')
+        layout.addWidget(self.task_chips_host)
+
         # Attachment status & thumbnail strip
         attach_row = QHBoxLayout()
         self.attach_label = QLabel('待发图片：0 张')
+        self.screen_capture_btn = QPushButton('📷 看当前屏')
+        self.screen_capture_btn.setObjectName('chip')
+        self.screen_capture_btn.setAutoDefault(False)
+        self.screen_capture_btn.setDefault(False)
+        self.screen_capture_btn.setToolTip('仅在点击时截取当前屏幕附上，绝不后台自动截屏')
+        self.screen_capture_btn.clicked.connect(self.capture_screen_attachment)
         self.clear_images_btn = QPushButton('清除图片')
         self.clear_images_btn.setObjectName('chip')
         self.clear_images_btn.setAutoDefault(False)
         self.clear_images_btn.setDefault(False)
         attach_row.addWidget(self.attach_label)
         attach_row.addStretch()
+        attach_row.addWidget(self.screen_capture_btn)
         attach_row.addWidget(self.clear_images_btn)
         layout.addLayout(attach_row)
 
@@ -252,12 +421,37 @@ class MultimodalDialog(QDialog):
         self.voice_btn.clicked.connect(self._on_voice_btn_clicked)
         self._sync_auto_voice_button()
 
+        self.memory_btn = QPushButton('记忆库')
+        self.memory_btn.setObjectName('chip')
+        self.memory_btn.setAutoDefault(False)
+        self.memory_btn.setDefault(False)
+        self.memory_btn.setToolTip('查看、置顶或编辑祀记住的长期事项（纯离线 data/memory.db）')
+        self.memory_btn.clicked.connect(self.open_memory_manager)
+
+        self.mic_btn = QPushButton('🎙 按住说话')
+        self.mic_btn.setObjectName('chip')
+        self.mic_btn.setAutoDefault(False)
+        self.mic_btn.setDefault(False)
+        self.mic_btn.setToolTip('按住说话、松开经本机 VoiceStudio 转写；按下即自动打断祀当前播报')
+        self.mic_btn.pressed.connect(self._on_mic_pressed)
+        self.mic_btn.released.connect(self._on_mic_released)
+
+        self.stop_btn = QPushButton('停止任务')
+        self.stop_btn.setObjectName('chip')
+        self.stop_btn.setAutoDefault(False)
+        self.stop_btn.setDefault(False)
+        self.stop_btn.setVisible(False)
+        self.stop_btn.clicked.connect(self.cancel_task)
+
         self.send = QPushButton('发送')
         self.send.setObjectName('primary')
 
         row.addWidget(self.clear_btn)
         row.addWidget(self.voice_btn)
+        row.addWidget(self.memory_btn)
+        row.addWidget(self.mic_btn)
         row.addStretch()
+        row.addWidget(self.stop_btn)
         row.addWidget(self.send)
         layout.addLayout(row)
 
@@ -268,7 +462,15 @@ class MultimodalDialog(QDialog):
         # Signal connections
         self.completed.connect(self.finished_reply, Qt.ConnectionType.QueuedConnection)
         self.models_ready.connect(self.finished_models, Qt.ConnectionType.QueuedConnection)
+        self.agent_step_received.connect(self._on_agent_step, Qt.ConnectionType.QueuedConnection)
+        self.pet_pose_requested.connect(self._trigger_pet_pose, Qt.ConnectionType.QueuedConnection)
+        self.confirm_requested.connect(self._on_confirm_requested, Qt.ConnectionType.QueuedConnection)
+        self.partial_reply.connect(self._on_partial_reply, Qt.ConnectionType.QueuedConnection)
+        self.speaking_level_changed.connect(self._on_speaking_level, Qt.ConnectionType.QueuedConnection)
+        self.asr_ready.connect(self._on_asr_ready, Qt.ConnectionType.QueuedConnection)
 
+        self.mode_chat_btn.clicked.connect(lambda: self.set_mode('chat'))
+        self.mode_task_btn.clicked.connect(lambda: self.set_mode('task'))
         self.service.currentIndexChanged.connect(self.preset_changed)
         self.get_models.clicked.connect(self.fetch_models)
         self.endpoint.textEdited.connect(self.connection_edited)
@@ -286,8 +488,194 @@ class MultimodalDialog(QDialog):
                 changed_sig.connect(self.sync_from_ledger)
             except Exception:
                 pass
+        self.set_mode(self._mode)
         self.sync_from_ledger()
         self.render()
+
+    # ---------------------------------------------------------------- Chat/Task mode
+
+    @property
+    def mode(self) -> str:
+        return self._mode
+
+    def set_mode(self, mode: str) -> None:
+        norm = 'task' if str(mode).strip().lower() == 'task' else 'chat'
+        self._mode = norm
+        self.mode_chat_btn.blockSignals(True)
+        self.mode_task_btn.blockSignals(True)
+        self.mode_chat_btn.setChecked(norm == 'chat')
+        self.mode_task_btn.setChecked(norm == 'task')
+        self.mode_chat_btn.blockSignals(False)
+        self.mode_task_btn.blockSignals(False)
+        if norm == 'task':
+            self.setWindowTitle('和祀协作 · Agent 任务模式')
+            self.mode_badge.setText('Master Agent · L1–L4 工具与白名单 Slave')
+            self.trace_box.setVisible(True)
+            if hasattr(self, 'task_chips_host'):
+                self.task_chips_host.setVisible(True)
+            self.input.setPlaceholderText('下达任务（如：查备忘、设 15 分钟提醒、总结文档、联网查资料，或让 agy/workbuddy/gemini/gpt 协助）……')
+            self.send.setText('执行任务')
+        else:
+            self.setWindowTitle('和祀聊聊 · 多模态聊聊')
+            self.mode_badge.setText('陪伴对话 · 安全省流')
+            self.trace_box.setVisible(False)
+            if hasattr(self, 'task_chips_host'):
+                self.task_chips_host.setVisible(False)
+            self.input.setPlaceholderText('想说的话……（Ctrl+V 可粘贴图片）')
+            self.send.setText('发送')
+
+    def _toggle_trace_body(self) -> None:
+        vis = not self.trace_browser.isVisible()
+        self.trace_browser.setVisible(vis)
+        self.trace_toggle.setText('收起' if vis else '展开')
+
+    def _save_agent_settings(self) -> None:
+        raw = self.whitelist_edit.text().strip()
+        dirs = [p.strip() for p in raw.split(';') if p.strip()]
+        if dirs:
+            self.agent_config.whitelist_dirs = dirs
+            try:
+                save_agent_config(self._data_dir, self.agent_config)
+            except OSError:
+                pass
+
+    def _render_trace(self) -> None:
+        self.trace_title.setText(f'▼// Agent 执行轨迹（{len(self._task_steps)} 步）')
+        if not self._task_steps:
+            self.trace_browser.setPlainText('')
+            return
+        lines = []
+        status_map = {'ok': '✓ 完成', 'error': '✕ 失败', 'denied': '⊘ 已拒绝', 'blocked': '⊘ 已拦截'}
+        for st in self._task_steps:
+            badge = status_map.get(st.status, st.status)
+            lines.append(
+                f'#{st.step_index} [{st.risk_level}] {st.tool_name} · {badge} ({st.elapsed_ms}ms)\n'
+                f'    {st.summary}'
+            )
+        self.trace_browser.setPlainText('\n'.join(lines))
+        self.trace_browser.verticalScrollBar().setValue(self.trace_browser.verticalScrollBar().maximum())
+
+    def _on_agent_step(self, generation: int, step: object) -> None:
+        if generation != self.active_generation or not isinstance(step, AgentStep):
+            return
+        self._task_steps.append(step)
+        self._render_trace()
+        if not self.trace_browser.isVisible():
+            self.trace_browser.setVisible(True)
+            self.trace_toggle.setText('收起')
+        self.status.setText(f'正在执行任务 · 第 {step.step_index} 步：{step.tool_name}（{step.status}）')
+
+    def _on_confirm_requested(self, req_id: str, title: str, body: str) -> None:
+        entry = self._pending_confirms.get(req_id)
+        if entry is None:
+            return
+        ev, box = entry
+        try:
+            dlg = AgentConfirmDialog(title, body, self)
+            approved = dlg.exec() == QDialog.DialogCode.Accepted
+        except Exception:
+            approved = False
+        box.append(approved)
+        ev.set()
+
+    def _request_confirmation_sync(self, _name: str, _args: dict, title: str, body: str) -> bool:
+        """Called from the Agent worker thread; blocks until user responds in the Qt UI."""
+        import uuid
+        req_id = uuid.uuid4().hex
+        ev = threading.Event()
+        box: list[bool] = []
+        self._pending_confirms[req_id] = (ev, box)
+        try:
+            self.confirm_requested.emit(req_id, title, body)
+            ev.wait(timeout=180)
+            return bool(box and box[0])
+        finally:
+            self._pending_confirms.pop(req_id, None)
+
+    def open_memory_manager(self) -> None:
+        from .memory import open_memory_manager_dialog
+        dlg = open_memory_manager_dialog(self._data_dir, self)
+        dlg.exec()
+
+    def _fill_task_prompt(self, text: str, focus_end: bool = False) -> None:
+        self.input.setPlainText(text)
+        self.input.setFocus()
+        if focus_end:
+            cursor = self.input.textCursor()
+            cursor.movePosition(cursor.MoveOperation.End)
+            self.input.setTextCursor(cursor)
+
+    def _chip_screen_help(self) -> None:
+        self.capture_screen_attachment()
+        self._fill_task_prompt('帮我看看当前屏幕上的内容或报错，给点解决建议')
+
+    def capture_screen_attachment(self) -> None:
+        """Explicit user-triggered screen capture attached to the next message."""
+        try:
+            from .screen_capture import capture_screen_bytes
+            raw = capture_screen_bytes(target='primary', hide_widgets=(self,))
+            if self._add_image_bytes(raw):
+                self.status.setText('已附上当前屏幕截图（仅本次发送使用，绝不后台自动截屏）。')
+        except Exception as exc:
+            self.status.setText(f'截屏未能完成：{exc}')
+
+    def _on_mic_pressed(self) -> None:
+        if self._active_streamer is not None:
+            self._active_streamer.interrupt()
+        try:
+            from .asr_input import WinMMRecorder
+            self._recorder = WinMMRecorder()
+            self._recorder.start()
+            self.status.setText('🎙 正在聆听…松开按钮即可经本机 VoiceStudio 转写（已暂停当前播报）')
+        except Exception as exc:
+            self._recorder = None
+            self.status.setText(f'麦克风暂不可用：{exc}')
+
+    def _on_mic_released(self) -> None:
+        rec = self._recorder
+        self._recorder = None
+        if rec is None:
+            return
+        self.status.setText('🎙 正在转写语音……')
+
+        def _work():
+            try:
+                wav_bytes = rec.stop()
+                if not wav_bytes:
+                    self.asr_ready.emit('', '录音太短，请按住按钮说话稍久一点。')
+                    return
+                from .asr_input import transcribe_wav_via_voicestudio
+                text = transcribe_wav_via_voicestudio(wav_bytes)
+                self.asr_ready.emit(text, '')
+            except Exception as exc:
+                self.asr_ready.emit('', str(exc))
+
+        threading.Thread(target=_work, daemon=True, name='si-chat-asr').start()
+
+    def _on_asr_ready(self, text: str, error: str) -> None:
+        if error:
+            self.status.setText(error)
+            return
+        clean = (text or '').strip()
+        if not clean:
+            self.status.setText('未识别到清晰语音，请重试。')
+            return
+        cur = self.input.toPlainText().strip()
+        self.input.setPlainText((cur + ' ' + clean).strip() if cur else clean)
+        self.status.setText('语音已转写，可直接发送或修改。')
+        self.input.setFocus()
+
+    def cancel_task(self) -> None:
+        """Cancel an in-flight Task or streaming Chat execution."""
+        self._cancel_event.set()
+        if self._active_streamer is not None:
+            self._active_streamer.interrupt()
+            self._active_streamer = None
+        for ev, box in list(self._pending_confirms.values()):
+            box.append(False)
+            ev.set()
+        self.stop_btn.setEnabled(False)
+        self.status.setText('正在停止当前回复……')
 
     # ---------------------------------------------------------------- properties
 
@@ -346,9 +734,12 @@ class MultimodalDialog(QDialog):
         mdl = self.model.text().strip() or '未填模型'
         self._drawer_summary.setText(f'当前连接：{svc} · {mdl}')
 
-    def render(self):
+    def render(self, streaming_user: str = '', streaming_reply: str = ''):
         """Re-render transcript as plain-text-safe HTML bubbles with portrait."""
-        html_doc = render_transcript_html(self.session.turns, portrait_mood='happy')
+        turns = list(self.session.turns)
+        if streaming_user and streaming_reply:
+            turns.append({'user': streaming_user, 'assistant': streaming_reply})
+        html_doc = render_transcript_html(turns, portrait_mood=self._stream_mood or 'happy')
         if html_doc:
             self.transcript.setHtml(html_doc)
         else:
@@ -356,6 +747,18 @@ class MultimodalDialog(QDialog):
         self.transcript.verticalScrollBar().setValue(
             self.transcript.verticalScrollBar().maximum()
         )
+
+    def _on_partial_reply(self, generation: int, partial: str, mood: str):
+        if generation != self.active_generation or not partial:
+            return
+        if mood:
+            self._stream_mood = mood
+        self.render(streaming_user=self.pending_text or '', streaming_reply=partial)
+        self.status.setText('祀正在回应…')
+
+    def _on_speaking_level(self, level: float):
+        if hasattr(self.ctrl, 'speaking_level'):
+            self.ctrl.speaking_level = level
 
     def sync_from_ledger(self) -> int:
         """Pull any new cross-device chat_turn events from ctrl.store.sync_ledger."""
@@ -638,6 +1041,8 @@ class MultimodalDialog(QDialog):
             api_key = self.api_key.text()
             if provider == 'deepseek' and not api_key.strip():
                 raise ConversationError('使用 DeepSeek 官方 API 时，请先填写你的 DeepSeek API Key（sk-...）。')
+            from .bond import set_runtime_api_key
+            set_runtime_api_key(provider, api_key)
         except (ConversationError, ChatError) as exc:
             self.status.setText(str(exc))
             return
@@ -802,6 +1207,8 @@ class MultimodalDialog(QDialog):
             api_key = self.api_key.text()
             if provider == 'deepseek' and not api_key.strip():
                 raise ConversationError('使用 DeepSeek 官方 API 时，请先填写你的 DeepSeek API Key（sk-...）。')
+            from .bond import set_runtime_api_key
+            set_runtime_api_key(provider, api_key)
             self.provider = provider
             self.session.provider = provider
             self.session.endpoint = endpoint
@@ -834,8 +1241,54 @@ class MultimodalDialog(QDialog):
         self.send.setEnabled(False)
         self.active_generation = self.generation
         self.pending_text = effective_text
-        self.status.setText('正在等祀回应；你可以继续使用桌宠。')
+        self._cancel_event.clear()
+        self._streamed_voice_used = False
+        if self._active_streamer is not None:
+            self._active_streamer.interrupt()
+            self._active_streamer = None
+        run_as_task = self._mode == 'task'
+        if run_as_task:
+            self._save_agent_settings()
+            self._task_steps = []
+            self._render_trace()
+            self.stop_btn.setVisible(True)
+            self.stop_btn.setEnabled(True)
+            self.status.setText('祀正在规划并执行 Agent 任务（随时可点“停止任务”）……')
+        else:
+            self.stop_btn.setVisible(True)
+            self.stop_btn.setEnabled(True)
+            self.status.setText('正在等祀回应；你可以继续使用桌宠。')
         generation = self.generation
+
+        streamer: SentenceVoiceStreamer | None = None
+        if voice_requested and not run_as_task:
+            def _vol_now():
+                st = getattr(self.ctrl, 'store', None)
+                if st is not None:
+                    try:
+                        return int(float(st['voice_volume']))
+                    except Exception:
+                        pass
+                return 65
+
+            def _voice_ok():
+                st = getattr(self.ctrl, 'store', None)
+                if st is None:
+                    return True
+                try:
+                    eg = st['voice_blocked_games']
+                except Exception:
+                    eg = ''
+                return not native.running_blocked_game(extra_names=eg)
+
+            streamer = SentenceVoiceStreamer(
+                synthesize_fn=chat_backend.synthesize_voice,
+                volume_fn=_vol_now,
+                allowed_fn=_voice_ok,
+                on_level=lambda lvl: self.speaking_level_changed.emit(lvl),
+                profile_id=voice_profile_id,
+            )
+            self._active_streamer = streamer
 
         def work():
             # a. Prepare image attachments
@@ -860,7 +1313,9 @@ class MultimodalDialog(QDialog):
 
             # b. Build messages
             try:
-                messages = self.session.messages(effective_text, image_urls)
+                from .bond import build_live_context_prompt
+                live_ctx = build_live_context_prompt(getattr(self.ctrl, 'store', None), self.ctrl)
+                messages = self.session.messages(effective_text, image_urls, live_context=live_ctx)
             except (ConversationError, ChatError) as exc:
                 try:
                     self.completed.emit(generation, '', str(exc), None)
@@ -874,21 +1329,98 @@ class MultimodalDialog(QDialog):
                     pass
                 return
 
-            # c. Request reply
+            # c. Request reply (Chat mode SSE streaming vs Task Agent mode)
             request_model = resolve_local_chat_model(
                 provider, endpoint, model, bool(image_urls)
             )
-            try:
-                reply = (
-                    request_reply(endpoint, request_model, messages, api_key, provider=provider)
-                    if provider in ('deepseek', 'custom', 'lan', 'remote')
-                    else request_reply(endpoint, request_model, messages, api_key)
+            if run_as_task:
+                registry = build_default_registry(include_slaves=True)
+                ctx = ToolContext(
+                    data_dir=self._data_dir,
+                    config=self.agent_config,
+                    ctrl=self.ctrl,
+                    slave_manager=SlaveManager(self.agent_config.slave_paths),
                 )
-                error = ''
-            except ConversationError as exc:
-                reply, error = '', str(exc)
-            except Exception:
-                reply, error = '', '对话暂时未能完成，请重试。'
+                runtime = AgentRuntime(registry, ctx)
+
+                def _on_step(step: AgentStep):
+                    try:
+                        self.agent_step_received.emit(generation, step)
+                    except (RuntimeError, TypeError):
+                        pass
+
+                def _on_pose(action: str):
+                    try:
+                        self.pet_pose_requested.emit(action)
+                    except (RuntimeError, TypeError):
+                        pass
+
+                result = runtime.run(
+                    endpoint=endpoint,
+                    model=request_model,
+                    base_messages=messages,
+                    api_key=api_key,
+                    provider=provider,
+                    on_step=_on_step,
+                    on_confirm=self._request_confirmation_sync,
+                    on_pose=_on_pose,
+                    cancel_check=self._cancel_event.is_set,
+                )
+                reply, error = (result.reply, '') if result.ok else ('', result.error or '任务未能完成。')
+            else:
+                local_mood = ['']
+                active_streamer = streamer
+
+                def _on_tag(mood: str | None, pose: str | None):
+                    if mood:
+                        local_mood[0] = mood
+                    if pose:
+                        try:
+                            self.pet_pose_requested.emit(pose)
+                        except (RuntimeError, TypeError):
+                            pass
+
+                def _on_delta(partial: str):
+                    try:
+                        self.partial_reply.emit(generation, partial, local_mood[0])
+                    except (RuntimeError, TypeError):
+                        pass
+
+                try:
+                    if request_reply is not _ORIG_REQUEST_REPLY:
+                        # Respect callers/tests that patch chat_ui.request_reply directly
+                        reply = (
+                            request_reply(endpoint, request_model, messages, api_key, provider=provider)
+                            if provider in ('deepseek', 'custom', 'lan', 'remote')
+                            else request_reply(endpoint, request_model, messages, api_key)
+                        )
+                        if active_streamer is not None:
+                            active_streamer.interrupt()
+                            active_streamer = None
+                    else:
+                        reply = stream_chat_reply(
+                            endpoint,
+                            request_model,
+                            messages,
+                            api_key=api_key,
+                            provider=provider,
+                            on_delta=_on_delta,
+                            on_sentence=(active_streamer.push if active_streamer is not None else None),
+                            on_tag=_on_tag,
+                            cancel_check=self._cancel_event.is_set,
+                        )
+                    error = ''
+                except ConversationError as exc:
+                    reply, error = '', str(exc)
+                except Exception:
+                    reply, error = '', '对话暂时未能完成，请重试。'
+                finally:
+                    if active_streamer is not None:
+                        if error:
+                            active_streamer.interrupt()
+                        else:
+                            active_streamer.finish()
+                            self._streamed_voice_used = True
 
             if error:
                 try:
@@ -897,9 +1429,9 @@ class MultimodalDialog(QDialog):
                     pass
                 return
 
-            # d. Voice synthesis (non-blocking degradation)
+            # d. Voice synthesis (for Task mode or fallback when streaming TTS wasn't used)
             voice_bytes = None
-            if voice_requested:
+            if voice_requested and not self._streamed_voice_used:
                 try:
                     voice_bytes = chat_backend.synthesize_voice(
                         reply, profile_id=voice_profile_id
@@ -949,6 +1481,9 @@ class MultimodalDialog(QDialog):
         self.active_generation = None
         self.busy = False
         self.send.setEnabled(True)
+        if hasattr(self, 'stop_btn'):
+            self.stop_btn.setVisible(False)
+            self.stop_btn.setEnabled(True)
 
         if generation != self.generation:
             return
@@ -998,6 +1533,12 @@ class MultimodalDialog(QDialog):
             return
 
         try:
+            from .memory import auto_remember_turn
+            auto_remember_turn(self._data_dir, effective_text, reply)
+        except Exception:
+            pass
+
+        try:
             self.input.clear()
             self.pending_images.clear()
             self._update_attach_label()
@@ -1025,6 +1566,11 @@ class MultimodalDialog(QDialog):
         elif blocked_now and voice_bytes:
             try:
                 self.status.setText(f'已保存；检测到游戏（{blocked_now}），已自动静音仅显示文本。')
+            except RuntimeError:
+                pass
+        elif self._streamed_voice_used and not blocked_now:
+            try:
+                self.status.setText('已保存，分句流式语音与文本同步输出中。')
             except RuntimeError:
                 pass
         elif self.voice_mode and not error:
@@ -1101,6 +1647,13 @@ class MultimodalDialog(QDialog):
 
     def closeEvent(self, event):
         self.generation += 1
+        self._cancel_event.set()
+        if self._active_streamer is not None:
+            self._active_streamer.interrupt()
+            self._active_streamer = None
+        for ev, box in list(self._pending_confirms.values()):
+            box.append(False)
+            ev.set()
         models_pending = self.model_busy
         self.invalidate_models()
         if self.busy:
@@ -1108,6 +1661,8 @@ class MultimodalDialog(QDialog):
             self.active_generation = None
             self.pending_text = None
             self.send.setEnabled(True)
+            if hasattr(self, 'stop_btn'):
+                self.stop_btn.setVisible(False)
             self.status.setText('已停止等待这次回复；结果不会写入记录。')
         elif models_pending:
             self.status.setText('已停止等待模型列表；迟到的结果不会更新窗口。')

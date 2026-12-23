@@ -18,6 +18,7 @@ except ImportError:  # pragma: no cover - optional fallback
     QSvgRenderer = None
 
 from .storage import app_root, data_root, resource_root
+from .bond import SNACKS, bond_progress, bond_stage_for
 from .companion import CONTACT_OPTIONS
 from .controller import MOVE_FREQUENCY_OPTIONS
 from .genai_status_widget import GenAIStatusWidget
@@ -752,6 +753,13 @@ class Panel(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(1000)
+        self._reminder_timer = QTimer(self)
+        self._reminder_timer.timeout.connect(self._tick_reminders)
+        self._reminder_timer.start(5000)
+        self._scale_commit_timer = QTimer(self)
+        self._scale_commit_timer.setSingleShot(True)
+        self._scale_commit_timer.setInterval(150)
+        self._scale_commit_timer.timeout.connect(self._commit_scale)
         ctrl.changed.connect(self.refresh)
         bind_theme(self, self.apply_theme)
         self._on_page_changed(0)
@@ -827,6 +835,35 @@ class Panel(QWidget):
             stat_row.addWidget(t, 1)
         pl.addLayout(stat_row)
 
+        # Compact Endfield Bond Progression Strip (keeps stat_labels[0] strictly numeric affinity!)
+        bond_wrap = QFrame()
+        bond_wrap.setObjectName('bondStrip')
+        bond_wrap.setStyleSheet('QFrame#bondStrip{background:#292c32;border:1px solid rgba(255,255,255,0.10);border-radius:5px;}')
+        bwl = QVBoxLayout(bond_wrap)
+        bwl.setContentsMargins(10, 6, 10, 6)
+        bwl.setSpacing(4)
+        bw_top = QHBoxLayout()
+        bw_top.setSpacing(8)
+        self.bond_badge = QLabel('Lv.1 初识同行 · 0/30')
+        self.bond_badge.setStyleSheet('color:#ffde00;font-size:11.5px;font-weight:700;background:transparent;border:none;')
+        self.activity_text = QLabel('精力 88 · 在舷窗边洗砚试新墨')
+        self.activity_text.setStyleSheet('color:#c7cdd6;font-size:11px;background:transparent;border:none;')
+        bw_top.addWidget(self.bond_badge)
+        bw_top.addStretch(1)
+        bw_top.addWidget(self.activity_text)
+        bwl.addLayout(bw_top)
+        self.bond_bar = QProgressBar()
+        self.bond_bar.setRange(0, 100)
+        self.bond_bar.setValue(0)
+        self.bond_bar.setTextVisible(False)
+        self.bond_bar.setFixedHeight(4)
+        self.bond_bar.setStyleSheet(
+            'QProgressBar{background:#1b1e23;border:none;border-radius:2px;}'
+            'QProgressBar::chunk{background:#ffde00;border-radius:2px;}'
+        )
+        bwl.addWidget(self.bond_bar)
+        pl.addWidget(bond_wrap)
+
         # Inline Live Status & Mood Row (charcoal pill style)
         status_bar = QFrame()
         status_bar.setStyleSheet('QFrame{background:#2d3036;border:1px solid rgba(255,255,255,0.14);border-radius:6px;}')
@@ -871,11 +908,11 @@ class Panel(QWidget):
         b2l.addWidget(b2_d)
         pl.addWidget(bar2)
 
-        # Dark frosted full-capsule Dialogue buttons (07_operators.png passive pill style!)
+        # Dark frosted full-capsule Dialogue buttons (Chat / Task unified workspace)
         chat_row = QHBoxLayout()
         chat_row.setSpacing(8)
-        chat_row.addWidget(button('自由聊聊（文字）', self.open_conversation, name='capsuleDark'), 1)
-        chat_row.addWidget(button('多模态聊聊（图文）', self.open_multimodal_chat, name='capsuleDark'), 1)
+        chat_row.addWidget(button('Chat（图文对话）', lambda: self.open_multimodal_chat('chat'), name='capsuleDark'), 1)
+        chat_row.addWidget(button('Task（Agent 任务）', self.open_agent_task, name='capsuleDark'), 1)
         pl.addLayout(chat_row)
 
         # 6 Frosted Ceramic Action Tiles
@@ -890,7 +927,18 @@ class Panel(QWidget):
             ('靠边坐好', self.ctrl.dock),
         ]
         for idx, (title, fn) in enumerate(actions):
-            grid.addWidget(button(title, fn, name='actionTile'), idx // 3, idx % 3)
+            btn = button(title, fn, name='actionTile')
+            if title == '送一份点心':
+                self.snack_menu = QMenu(btn)
+                self.snack_menu.setStyleSheet(menu_stylesheet())
+                for snack in SNACKS:
+                    self.snack_menu.addAction(
+                        snack['name'],
+                        lambda checked=False, sid=snack['id']: self.ctrl.feed(sid),
+                    )
+                btn.setMenu(self.snack_menu)
+                self.snack_btn = btn
+            grid.addWidget(btn, idx // 3, idx % 3)
         pl.addLayout(grid)
 
         contact = button('和祀说一句（本地话题）', lambda: None, name='topicBtn')
@@ -923,7 +971,7 @@ class Panel(QWidget):
         except ConversationError as exc:
             QMessageBox.warning(self, '对话暂不可用', str(exc))
 
-    def open_multimodal_chat(self):
+    def open_multimodal_chat(self, initial_mode: str = 'chat'):
         from .chat_ui import MultimodalDialog
         from .conversation import ConversationError
         try:
@@ -932,12 +980,25 @@ class Panel(QWidget):
                     self.ctrl,
                     self.ctrl.store.path.parent / 'multimodal_conversation.json',
                     self,
+                    initial_mode=initial_mode,
                 )
+            else:
+                self.multimodal_dialog.set_mode(initial_mode)
             self.multimodal_dialog.show()
             self.multimodal_dialog.raise_()
             self.multimodal_dialog.activateWindow()
         except ConversationError as exc:
-            QMessageBox.warning(self, '多模态聊聊暂不可用', str(exc))
+            QMessageBox.warning(self, '对话窗口暂不可用', str(exc))
+
+    def open_agent_task(self):
+        self.open_multimodal_chat('task')
+
+    def _tick_reminders(self):
+        try:
+            from .agent_tools import tick_reminders
+            tick_reminders(self.ctrl.store.path.parent, self.ctrl)
+        except Exception:
+            pass
 
     def settings(self):
         # 1:1 02_settings_open.png: Frosted dark charcoal overlay + contour rows + pure-white capsule controls
@@ -965,19 +1026,24 @@ class Panel(QWidget):
         scale_slider = QSlider(Qt.Orientation.Horizontal)
         scale_slider.setRange(75, 300)
         scale_slider.setValue(round(self.ctrl.store['scale'] * 100))
-        scale_slider.valueChanged.connect(lambda val: self.setting('scale', val / 100))
+        scale_slider.valueChanged.connect(self._on_scale_slider_changed)
+        scale_slider.sliderReleased.connect(self._commit_scale)
         self.sliders['scale'] = scale_slider
         self.value_labels['scale'] = v
         al.addWidget(scale_slider)
         preset_row = QHBoxLayout()
         preset_row.setSpacing(8)
         for ptitle, pval in [('小 · S (1.0×)', 1.0), ('标准 · M (2.0×)', 2.0), ('大 · L (3.0×)', 3.0)]:
-            pb = button(ptitle, lambda checked=False, s=pval: self.sliders['scale'].setValue(round(s * 100)), name='chip')
+            pb = button(ptitle, lambda checked=False, s=pval: self._apply_scale_preset(s), name='chip')
             preset_row.addWidget(pb)
         preset_row.addStretch()
         al.addLayout(preset_row)
         chk_row1 = QHBoxLayout()
-        for title, key in [('选中轮廓', 'outline'), ('脚下轻影', 'shadow')]:
+        for title, key in [
+            ('选中轮廓', 'outline'),
+            ('脚下轻影', 'shadow'),
+            ('互动微光特效（星屑/思考点/zZz）', 'pet_fx_enabled'),
+        ]:
             cb = QCheckBox(title)
             cb.setChecked(self.ctrl.store[key])
             cb.toggled.connect(lambda value, k=key: self.setting(k, value))
@@ -1035,10 +1101,23 @@ class Panel(QWidget):
         freq_row.addWidget(self.move_freq_combo)
         bl.addLayout(freq_row)
         bl.addWidget(label('工作或阅读时建议设为“低频”或“静止”，减少在屏幕上移动造成的遮挡。', 'muted', True))
+        nick_row = QHBoxLayout()
+        nick_row.setSpacing(8)
+        nick_row.addWidget(label('专属称呼（祀怎么称呼你）'))
+        self.nickname_edit = QLineEdit(str(self.ctrl.store.get('user_nickname', '') or ''))
+        self.nickname_edit.setPlaceholderText('默认：管理员（可改为你想让祀叫你的名字）')
+        self.nickname_edit.setMaxLength(20)
+        self.nickname_edit.editingFinished.connect(self._apply_nickname_edit)
+        nick_row.addWidget(self.nickname_edit, 1)
+        nick_row.addWidget(button('保存称呼', self._apply_nickname_edit, name='chip'))
+        bl.addLayout(nick_row)
         for title, key in [
             ('自动散步与随机小动作', 'wander'),
             ('眼神跟随鼠标', 'cursor_follow'),
             ('显示陪伴短句气泡', 'bubbles'),
+            ('情境感知陪伴（结合时间作息与前台应用类别贴心搭话，不截屏不留存隐私）', 'context_awareness'),
+            ('联网时允许祀偶尔自发生成鲜活闲聊（离线自动回落本地台词）', 'proactive_ai_chat'),
+            ('悬浮快聊热键（Alt+S 呼出桌宠旁轻聊条）', 'quick_ask_hotkey'),
             ('安静陪伴：停在桌边，降低存在感', 'quiet_mode'),
             ('专注时自动靠边', 'auto_dock'),
         ]:
@@ -1158,6 +1237,17 @@ class Panel(QWidget):
         l.setContentsMargins(36, 22, 36, 20)
         l.setSpacing(12)
 
+        self.chronicle_card = QFrame()
+        self.chronicle_card.setObjectName('chronicleCard')
+        self.chronicle_card.setStyleSheet('QFrame#chronicleCard{background:#2d3036;border:1px solid rgba(255,255,255,0.14);border-radius:5px;}')
+        ccl = QHBoxLayout(self.chronicle_card)
+        ccl.setContentsMargins(16, 10, 16, 10)
+        ccl.setSpacing(14)
+        self.chronicle_summary = QLabel('连续相伴 1 天 · 今日共伴 0 分钟 · 当前羁绊 Lv.1 初识同行 · 长期记忆 0 条')
+        self.chronicle_summary.setStyleSheet('color:#ffde00;font-size:12.5px;font-weight:700;background:transparent;border:none;')
+        ccl.addWidget(self.chronicle_summary, 1)
+        l.addWidget(self.chronicle_card)
+
         mood_bar = QFrame()
         mood_bar.setStyleSheet('QFrame{background:#393b3f;border-radius:3px;border:1px solid rgba(255,255,255,0.12);}')
         ml = QHBoxLayout(mood_bar)
@@ -1178,6 +1268,7 @@ class Panel(QWidget):
 
         row = QHBoxLayout()
         row.setSpacing(8)
+        row.addWidget(button('祀的长期记忆库', self.open_memory_manager, name='capsuleDark'))
         row.addWidget(button('打开存档文件夹', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(data_root()))), name='capsuleDark'))
         row.addWidget(InGameDoubleCapsuleButton('导出陪伴存档', self.export_save))
         row.addStretch(1)
@@ -1221,6 +1312,38 @@ class Panel(QWidget):
         l.addLayout(row)
         return w
 
+    def _apply_nickname_edit(self):
+        if hasattr(self, 'nickname_edit') and hasattr(self.ctrl, 'set_user_nickname'):
+            self.ctrl.set_user_nickname(self.nickname_edit.text())
+
+    def _on_scale_slider_changed(self, val):
+        s = round(max(0.75, min(3.0, val / 100.0)), 2)
+        self.ctrl.store['scale'] = s
+        if 'scale' in self.value_labels:
+            self.value_labels['scale'].setText(f'{s:.2f} 倍 ({round(192 * s)}×{round(208 * s)} px)')
+        if hasattr(self.pet, 'apply_scale'):
+            self.pet.apply_scale(s)
+        self._scale_commit_timer.start(150)
+
+    def _apply_scale_preset(self, s):
+        s = round(max(0.75, min(3.0, float(s))), 2)
+        sl = self.sliders.get('scale')
+        if sl is not None:
+            sl.blockSignals(True)
+            sl.setValue(round(s * 100))
+            sl.blockSignals(False)
+        self.setting('scale', s)
+
+    def _commit_scale(self):
+        if getattr(self, '_scale_commit_timer', None) is not None and self._scale_commit_timer.isActive():
+            self._scale_commit_timer.stop()
+        s = float(self.ctrl.store['scale'])
+        if hasattr(self.ctrl.sprites, 'prune_scale_caches'):
+            self.ctrl.sprites.prune_scale_caches(s)
+        self.ctrl.store.save()
+        self.ctrl.refresh_platforms()
+        self.ctrl.changed.emit()
+
     def setting(self, key, value):
         if key == 'quiet_mode':
             self.ctrl.set_quiet_mode(value)
@@ -1238,9 +1361,14 @@ class Panel(QWidget):
                 QMessageBox.warning(self, '未能修改启动设置', str(exc))
                 return
         if key == 'scale':
-            self.ctrl.sprites.cache.clear()
-            self.ctrl.sprites.mask_cache.clear()
-            self.ctrl.sprites.outline_cache.clear()
+            if getattr(self, '_scale_commit_timer', None) is not None and self._scale_commit_timer.isActive():
+                self._scale_commit_timer.stop()
+            if hasattr(self.ctrl.sprites, 'prune_scale_caches'):
+                self.ctrl.sprites.prune_scale_caches(value)
+            else:
+                self.ctrl.sprites.cache.clear()
+                self.ctrl.sprites.mask_cache.clear()
+                self.ctrl.sprites.outline_cache.clear()
         self.ctrl.store[key] = value
         self.ctrl.store.save()
         if key in {'voice_enabled', 'voice_auto_headphone'} and not self.ctrl.store['voice_enabled'] and not self.ctrl.store['voice_auto_headphone'] and self.voice:
@@ -1276,6 +1404,33 @@ class Panel(QWidget):
         self.stat_labels[0].setText(str(int(self.ctrl.store['affinity'])))
         self.stat_labels[1].setText(f'{int(self.ctrl.store["focus_sessions"])} 次')
         self.stat_labels[2].setText(f'{int(self.ctrl.store["total_seconds"] // 60)} 分钟')
+        if hasattr(self, 'bond_badge'):
+            stage, ratio, label_txt = bond_progress(self.ctrl.store['affinity'])
+            self.bond_badge.setText(label_txt)
+            self.bond_bar.setValue(round(ratio * 100))
+        if hasattr(self, 'activity_text'):
+            energy = round(float(self.ctrl.store.get('energy', 88.0) or 88.0))
+            act = self.ctrl.current_inner_activity() if hasattr(self.ctrl, 'current_inner_activity') else '在桌边陪着你'
+            self.activity_text.setText(f'精力 {energy} · {act}')
+        if hasattr(self, 'nickname_edit') and not self.nickname_edit.hasFocus():
+            cur_nick = str(self.ctrl.store.get('user_nickname', '') or '')
+            if self.nickname_edit.text() != cur_nick:
+                self.nickname_edit.setText(cur_nick)
+        if hasattr(self, 'chronicle_summary'):
+            streak = max(1, int(float(self.ctrl.store.get('companion_streak_days', 1) or 1)))
+            today_min = int(float(self.ctrl.store.get('today_seconds', 0.0) or 0.0) // 60)
+            st = bond_stage_for(self.ctrl.store['affinity'])
+            mem_cnt = 0
+            try:
+                mem_db = self.ctrl.store.path.parent / 'memory.db'
+                if mem_db.is_file():
+                    from .memory import MemoryStore
+                    mem_cnt = len(MemoryStore(mem_db).list_all(limit=200))
+            except Exception:
+                mem_cnt = 0
+            self.chronicle_summary.setText(
+                f'连续相伴 {streak} 天 · 今日共伴 {today_min} 分钟 · 当前羁绊 Lv.{st.level} {st.name} · 长期记忆 {mem_cnt} 条'
+            )
         for key, cb in self.checks.items():
             cb.blockSignals(True)
             cb.setChecked(self.ctrl.store[key])
@@ -1292,6 +1447,13 @@ class Panel(QWidget):
             if key == 'scale':
                 s = float(self.ctrl.store[key])
                 v.setText(f'{s:.2f} 倍 ({round(192 * s)}×{round(208 * s)} px)')
+                sl = self.sliders.get('scale')
+                if sl is not None and not sl.isSliderDown() and not self._scale_commit_timer.isActive():
+                    target_val = round(s * 100)
+                    if sl.value() != target_val:
+                        sl.blockSignals(True)
+                        sl.setValue(target_val)
+                        sl.blockSignals(False)
             elif key == 'speed':
                 v.setText(f'{int(self.ctrl.store[key])} px/s')
             elif key == 'gravity':
@@ -1310,6 +1472,11 @@ class Panel(QWidget):
         if getattr(self, '_history_html', None) != content:
             self.history.setHtml(content)
             self._history_html = content
+
+    def open_memory_manager(self):
+        from .memory import open_memory_manager_dialog
+        dlg = open_memory_manager_dialog(self.ctrl.store.path.parent, self)
+        dlg.exec()
 
     def export_save(self):
         filename, _ = QFileDialog.getSaveFileName(self, '导出陪伴存档', '祀-陪伴存档.json', 'JSON (*.json)')
@@ -1356,11 +1523,15 @@ class Panel(QWidget):
         QMessageBox.information(self, '同步事件已合并', f'新增 {added} 条事件。')
 
     def hideEvent(self, event):
+        if getattr(self, '_scale_commit_timer', None) is not None and self._scale_commit_timer.isActive():
+            self._commit_scale()
         if hasattr(self, 'genai_status'):
             self.genai_status.cancel_check(update_status=False)
         super().hideEvent(event)
 
     def closeEvent(self, event):
+        if getattr(self, '_scale_commit_timer', None) is not None and self._scale_commit_timer.isActive():
+            self._commit_scale()
         if getattr(self, 'can_hide', True) and not QApplication.instance().property('si_quitting'):
             event.ignore()
             self.hide()

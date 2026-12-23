@@ -8,7 +8,8 @@ param(
     [string]$Region = "us-central1"
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
+$gcloud = if (Get-Command gcloud.cmd -ErrorAction SilentlyContinue) { "gcloud.cmd" } else { "gcloud" }
 $image = "$Region-docker.pkg.dev/$ProjectId/si-repo/$ServiceName`:latest"
 
 Write-Host ">>> Switching $ServiceName to Phase B: Pure CPU (8 vCPU / 8Gi) + Gemini Vision Hybrid ..." -ForegroundColor Yellow
@@ -17,7 +18,7 @@ Write-Host ">>> (Run this ~2 days before your GCP Free Credit expires on 2027-02
 $envVars = "SI_API_KEY=$ApiKey,SI_ADMIN_TOKEN=$AdminToken,SI_VISION_ROUTE=gemini,SI_KEEP_ALIVE=5m,SI_DAILY_CAP=300"
 if ($GeminiApiKey) { $envVars += ",GEMINI_API_KEY=$GeminiApiKey" }
 
-gcloud run deploy "$ServiceName" `
+& $gcloud run deploy "$ServiceName" `
     --project="$ProjectId" `
     --region="$Region" `
     --image="$image" `
@@ -33,5 +34,6 @@ gcloud run deploy "$ServiceName" `
     --add-volume="name=si-models,type=cloud-storage,bucket=$BucketName" `
     --add-volume-mount="volume=si-models,mount-path=/models" `
     --set-env-vars="$envVars"
+if ($LASTEXITCODE -ne 0) { throw "gcloud run deploy failed with exit code $LASTEXITCODE" }
 
 Write-Host ">>> Switched to Pure CPU + Gemini Vision hybrid! Monthly cost now ~$0-$3 (covered by AI Pro $10/mo)." -ForegroundColor Green

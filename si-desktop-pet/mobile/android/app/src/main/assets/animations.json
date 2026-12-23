@@ -6,19 +6,31 @@
       "hd/idle/02.png",
       "hd/idle/03.png",
       "hd/idle/04.png",
-      "hd/idle/05.png"
+      "hd/idle/05.png",
+      "hd/idle/06.png",
+      "hd/idle/07.png",
+      "hd/idle/08.png",
+      "hd/idle/09.png",
+      "hd/idle/10.png",
+      "hd/idle/11.png"
     ],
     "durations": [
-      280,
-      110,
-      110,
-      140,
-      140,
-      320
+      667,
+      667,
+      667,
+      667,
+      667,
+      667,
+      667,
+      667,
+      667,
+      667,
+      667,
+      667
     ],
     "master_size": [
-      1536,
-      1664
+      512,
+      555
     ]
   },
   "waving": {
@@ -26,17 +38,33 @@
       "hd/waving/00.png",
       "hd/waving/01.png",
       "hd/waving/02.png",
-      "hd/waving/03.png"
+      "hd/waving/03.png",
+      "hd/waving/04.png",
+      "hd/waving/05.png",
+      "hd/waving/06.png",
+      "hd/waving/07.png",
+      "hd/waving/08.png",
+      "hd/waving/09.png",
+      "hd/waving/10.png",
+      "hd/waving/11.png"
     ],
     "durations": [
-      140,
-      140,
-      140,
-      280
+      180,
+      180,
+      180,
+      180,
+      180,
+      180,
+      180,
+      180,
+      180,
+      180,
+      180,
+      180
     ],
     "master_size": [
-      1536,
-      1664
+      512,
+      555
     ]
   },
   "sitting": {
@@ -44,17 +72,23 @@
       "hd/sitting/00.png",
       "hd/sitting/01.png",
       "hd/sitting/02.png",
-      "hd/sitting/03.png"
+      "hd/sitting/03.png",
+      "hd/sitting/04.png",
+      "hd/sitting/05.png",
+      "hd/sitting/06.png"
     ],
     "durations": [
-      420,
-      140,
-      220,
-      500
+      180,
+      100,
+      100,
+      100,
+      110,
+      110,
+      420
     ],
     "master_size": [
-      1536,
-      1664
+      512,
+      555
     ]
   }
 }
